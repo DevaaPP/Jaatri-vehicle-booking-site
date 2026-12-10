@@ -13,6 +13,7 @@
     "test:integration": "node test/socketIntegration.test.mjs"
   },
   "dependencies": {
+    "@redis/client": "5.10.0",
     "@whiskeysockets/baileys": "^7.0.0-rc14",
     "axios": "^1.21.1",
     "bcryptjs": "^3.0.3",

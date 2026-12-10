@@ -346,33 +346,36 @@ export default function DriverRidePage() {
 
     const driverId = (booking?.driver as any)?._id || booking?.driver;
     const socket = getSocket(driverId ? { userId: String(driverId) } : undefined);
+    let latest: GeolocationPosition | undefined;
+    const sendPosition = (pos: GeolocationPosition, reconnect = false) => {
+      const b = bookingRef.current;
+      if (!b?._id || TERMINAL.includes(b.status)) return;
+      const { latitude: lat, longitude: lng } = pos.coords;
+      const now = Date.now();
+      const last = lastGpsEmitRef.current;
+      const timeElapsed = now - last.time;
+      const movedSignificantly = Math.abs(lat - last.lat) > 0.00004 || Math.abs(lng - last.lng) > 0.00004;
+      // Keep only the newest pending sensor fix. Never flush a backlog.
+      if (!reconnect && !((timeElapsed >= 2000 && movedSignificantly) || timeElapsed >= 8000)) return;
+      setDriverPos([lat, lng]);
+      const sampleAgeMs = Math.max(0, now - pos.timestamp);
+      if (!socket.connected || sampleAgeMs > 20_000) return;
+      lastGpsEmitRef.current = { time: now, lat, lng };
+      socket.volatile.emit("driver-location-update", {
+        bookingId: b._id, latitude: lat, longitude: lng, sampleAgeMs,
+      });
+    };
+    const connected = () => { if (latest) sendPosition(latest, true); };
+    socket.on("connect", connected);
     const watchId = navigator.geolocation.watchPosition(
-      pos => {
-        const b = bookingRef.current;
-        if (!b?._id || TERMINAL.includes(b.status)) return;
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-
-        const now = Date.now();
-        const last = lastGpsEmitRef.current;
-        const dLat = Math.abs(lat - last.lat);
-        const dLng = Math.abs(lng - last.lng);
-        const timeElapsed = now - last.time;
-        const movedSignificantly = dLat > 0.00004 || dLng > 0.00004;
-
-        // Smooth GPS throttling: minimum 2 seconds between updates when moving, or 8s heartbeat
-        if ((timeElapsed >= 2000 && movedSignificantly) || timeElapsed >= 8000) {
-          lastGpsEmitRef.current = { time: now, lat, lng };
-          setDriverPos([lat, lng]);
-          socket.emit("driver-location-update", {
-            bookingId: b._id, latitude: lat, longitude: lng, status: b.status,
-          });
-        }
-      },
+      pos => { latest = pos; sendPosition(pos); },
       err => console.error("GPS error:", err),
       { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
     );
-    return () => navigator.geolocation.clearWatch(watchId);
+    return () => {
+      socket.off("connect", connected);
+      navigator.geolocation.clearWatch(watchId);
+    };
   }, [booking?._id, booking?.status]);
 
   /* ── SOCKET ── */

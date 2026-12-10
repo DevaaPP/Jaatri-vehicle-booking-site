@@ -7,6 +7,7 @@ import { Server } from "socket.io"
 import crypto from "crypto"
 import mongoose from "mongoose"
 import { makeRiderLiveFeed, riderLivePipeline } from "./riderLiveFeed.js";
+import { makeRiderPositionRelay } from "./riderPositionRelay.js";
 import { readRiderSnapshot } from "./riderSnapshot.js";
 import { getTrackingExpiry, isTerminalBookingStatus, isTrackingTokenExpired, sanitizePublicTrackingEvent } from "./trackingSecurity.js"
 
@@ -103,6 +104,7 @@ app.get(["/", "/health"], (req, res) => {
     service: "RideNow Realtime Socket Gateway",
     uptimeSeconds: Math.floor(process.uptime()),
     riderLiveReady: riderLiveFeed.isReady,
+    riderPositionRelay: riderPositionRelay ? (riderPositionRelay.ready ? "ready" : "waiting") : "disabled",
     connectedSockets: io?.engine?.clientsCount ?? io?.sockets?.sockets?.size ?? 0,
     timestamp: new Date().toISOString(),
   });
@@ -125,7 +127,20 @@ async function findSocketBooking(bookingId) {
   );
 }
 
+const riderPositionRelay = process.env.RIDER_POSITION_RELAY_ENABLED === "true"
+  ? makeRiderPositionRelay({
+    url: process.env.RIDER_POSITION_REDIS_URL,
+    prefix: process.env.RIDER_POSITION_REDIS_PREFIX,
+    onPosition: (point) => riderLiveFeed.publishPosition(point.bookingId, {
+      user: point.ownerId, driver: point.driverId,
+    }, point),
+    onReady: (ready) => riderLiveFeed.setPositionReady(ready),
+  })
+  : null;
 const riderLiveFeed = makeRiderLiveFeed({
+  readLatestPosition: riderPositionRelay
+    ? (id, owner, driver) => riderPositionRelay.readLatest(id, owner, driver)
+    : undefined,
   openStream: () => mongoose.connection.db.collection("bookings").watch(riderLivePipeline, {
     maxAwaitTimeMS: 2_000, timeoutMS: 15_000,
   }),
@@ -154,6 +169,7 @@ riderLive.on("connection", (socket) => {
   riderLiveFeed.subscribe(socket, id, userId);
 });
 riderLiveFeed.start();
+void riderPositionRelay?.start();
 
 async function emitToBookingRoom(bookingId, event, data, excludeSocketId = null, knownBooking) {
   const id = canonicalBookingId(bookingId);
@@ -572,9 +588,18 @@ io.on("connection", (socket) => {
   installLiveGpsHandler(socket, {
     canonicalBookingId,
     findBooking: findSocketBooking,
-    publish: (id, event, data, from, booking) => {
-      riderLiveFeed.publishPosition(id, booking, data);
-      return emitToBookingRoom(id, event, data, from, booking);
+    publish: async (id, event, data, from, booking) => {
+      // For the private feed, the broker echoes to this instance too. Do not
+      // send a second direct event or leak private feed data into public rooms.
+      if (riderPositionRelay) {
+        await Promise.all([
+          riderPositionRelay.publish(id, booking, data),
+          emitToBookingRoom(id, event, data, from, booking),
+        ]);
+      } else {
+        riderLiveFeed.publishPosition(id, booking, data);
+        await emitToBookingRoom(id, event, data, from, booking);
+      }
     },
     revokeObservers: revokePublicTrackingObservers,
   });
@@ -681,7 +706,7 @@ io.on("connection", (socket) => {
 });
 
 // ── Service Startup & Graceful Shutdown ──────────────────────────────────────
-server.listen(port, () => {
+server.listen(port, process.env.SOCKET_BIND_HOST || undefined, () => {
   console.log(`RideNow Realtime Socket Gateway listening on port ${port}`);
   // Initialize persistent WhatsApp pairing & transport service
   initializeWhatsApp().catch((err) => {
@@ -695,6 +720,7 @@ process.on("SIGTERM", async () => {
     await baileysService.destroy();
   } catch (e) {}
   await riderLiveFeed.stop();
+  await riderPositionRelay?.stop();
   io.close(() => {
     mongoose.connection.close(false).then(() => {
       console.log("MongoDB connection closed. Exiting process.");

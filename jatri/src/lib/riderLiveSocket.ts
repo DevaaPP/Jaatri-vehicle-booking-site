@@ -9,7 +9,7 @@ export function subscribeRiderLive(
   bookingId: string,
   handlers: {
     onSnapshot: (snapshot: { bookingId: string; status: string; driverLocation?: unknown }) => void;
-    onPosition: (position: { latitude: number; longitude: number; timestamp: number }) => void;
+    onPosition: (position: { latitude: number; longitude: number; timestamp: number; ageMs?: number }) => void;
     onWaiting: () => void;
     onEnded: () => void;
   },

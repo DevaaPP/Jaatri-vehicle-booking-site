@@ -30,9 +30,11 @@ export const riderLivePipeline = [{
   },
 }, { $project: { documentKey: 1, operationType: 1 } }];
 
-export function makeRiderLiveFeed({ readSnapshot, openStream, retryMs = 3_000, onError = console.error }) {
+export function makeRiderLiveFeed({ readSnapshot, openStream, readLatestPosition, retryMs = 3_000, onError = console.error }) {
   const tracks = new Map();
   let ready = false;
+  let positionReady = !readLatestPosition;
+  const deliverable = () => ready && positionReady && !stopped;
   let stopped = false;
   let cursor;
   let timer;
@@ -52,14 +54,28 @@ export function makeRiderLiveFeed({ readSnapshot, openStream, retryMs = 3_000, o
     entry.queued = true;
     entry.work = entry.work.then(async () => {
       entry.queued = false;
-      if (stopped || !ready || !entry.subscriptions.size) return;
+      if (!deliverable() || !entry.subscriptions.size) return;
       const epoch = generation;
       // New arrivals are seeded by the next queued read, not by one that
       // began before their ownership could be considered.
       const subscribers = [...entry.subscriptions];
       try {
         const booking = await readSnapshot(entry.id, new Set(subscribers.map(([, userId]) => userId)));
-        if (stopped || !ready || epoch !== generation) return;
+        const active = booking?.driverId && !isTerminalBookingStatus(booking.snapshot.status);
+        let latest = null;
+        if (active && readLatestPosition) {
+          try { latest = await readLatestPosition(entry.id, booking.ownerId, booking.driverId); }
+          catch (error) { onError("[rider-live] latest position read failed", error?.name); }
+        }
+        if (!deliverable() || epoch !== generation) return;
+        entry.driverId = active ? booking.driverId : null;
+        entry.ownerId = booking?.ownerId ?? null;
+        if (entry.lastGps?.driverId !== entry.driverId || entry.lastGps?.ownerId !== entry.ownerId) {
+          entry.lastGps = null;
+        }
+        if (latest && (!entry.lastGps || latest.timestamp > entry.lastGps.point.timestamp)) {
+          rememberPosition(entry, booking.ownerId, booking.driverId, latest);
+        }
         for (const [socket, userId] of subscribers) {
           if (entry.subscriptions.get(socket) !== userId) continue;
           if (!booking || booking.ownerId !== userId) {
@@ -70,10 +86,11 @@ export function makeRiderLiveFeed({ readSnapshot, openStream, retryMs = 3_000, o
           socket.emit("ride-snapshot", booking.snapshot);
           if (isTerminalBookingStatus(booking.snapshot.status)) untrack(entry, socket);
         }
-        entry.driverId = booking?.driverId ?? null;
-        if (entry.lastGps?.driverId === entry.driverId && !isTerminalBookingStatus(booking?.snapshot.status)) {
-          for (const [socket, userId] of entry.subscriptions) {
-            if (booking?.ownerId === userId) socket.emit("ride-driver-position", entry.lastGps.point);
+        if (entry.lastGps) {
+          for (const [socket, userId] of subscribers) {
+            if (entry.subscriptions.get(socket) === userId && entry.ownerId === userId) {
+              emitPosition(socket, entry.lastGps.point);
+            }
           }
         }
       } catch (error) {
@@ -89,14 +106,30 @@ export function makeRiderLiveFeed({ readSnapshot, openStream, retryMs = 3_000, o
     return entry.work;
   }
 
-  function setWaiting() {
+  function emitPosition(socket, point) {
+    // Send relative age so the rider's clock need not match the gateway's.
+    socket.emit("ride-driver-position", { ...point, ageMs: Math.max(0, Date.now() - point.timestamp) });
+  }
+
+  function rememberPosition(entry, ownerId, driverId, point) {
+    const payload = { bookingId: entry.id, latitude: point.latitude, longitude: point.longitude, timestamp: point.timestamp };
+    entry.lastGps = { ownerId, driverId, point: payload };
+    return payload;
+  }
+
+  function markWaiting() {
     generation++;
-    ready = false;
     for (const entry of tracks.values()) {
       entry.driverId = null;
+      entry.ownerId = null;
       entry.lastGps = null;
       for (const socket of entry.subscriptions.keys()) socket.emit("ride-feed-waiting");
     }
+  }
+
+  function setWaiting() {
+    ready = false;
+    markWaiting();
   }
 
   async function run() {
@@ -131,7 +164,13 @@ export function makeRiderLiveFeed({ readSnapshot, openStream, retryMs = 3_000, o
   }
 
   return {
-    get isReady() { return ready && !stopped; },
+    get isReady() { return deliverable(); },
+    setPositionReady(value) {
+      if (positionReady === value || stopped) return;
+      positionReady = value;
+      if (!value) markWaiting();
+      else for (const entry of tracks.values()) void queueRefresh(entry);
+    },
     start() { if (!started) { started = true; void run(); } },
     async stop() {
       stopped = true;
@@ -142,24 +181,27 @@ export function makeRiderLiveFeed({ readSnapshot, openStream, retryMs = 3_000, o
     subscribe(socket, id, userId) {
       let entry = tracks.get(id);
       if (!entry) {
-        entry = { id, subscriptions: new Map(), work: Promise.resolve(), queued: false, driverId: null, lastGps: null };
+        entry = { id, subscriptions: new Map(), work: Promise.resolve(), queued: false, driverId: null, ownerId: null, lastGps: null };
         tracks.set(id, entry);
       }
       entry.subscriptions.set(socket, userId);
       socket.once("disconnect", () => untrack(entry, socket));
       socket.emit("ride-feed-waiting");
-      if (ready) void queueRefresh(entry);
+      if (deliverable()) void queueRefresh(entry);
     },
     publishPosition(id, booking, point) {
       const entry = tracks.get(id);
       const driverId = booking?.driver ? String(booking.driver) : null;
-      if (!ready || !entry || !driverId || isTerminalBookingStatus(booking.status)) return;
-      if (entry.lastGps && point.timestamp < entry.lastGps.point.timestamp) return;
-      const payload = { bookingId: id, latitude: point.latitude, longitude: point.longitude, timestamp: point.timestamp };
-      entry.lastGps = { driverId, point: payload };
-      if (entry.driverId !== driverId) return;
+      const ownerId = booking?.user ? String(booking.user) : null;
+      if (!deliverable() || !entry || !ownerId || !driverId || isTerminalBookingStatus(booking.status)) return;
+      if (entry.ownerId && entry.ownerId !== ownerId) return;
+      if (entry.driverId && entry.driverId !== driverId) return;
+      if (entry.lastGps && entry.lastGps.ownerId === ownerId && entry.lastGps.driverId === driverId &&
+          point.timestamp <= entry.lastGps.point.timestamp) return;
+      const payload = rememberPosition(entry, ownerId, driverId, point);
+      if (entry.driverId !== driverId || entry.ownerId !== ownerId) return;
       for (const [socket, userId] of entry.subscriptions) {
-        if (String(booking.user) === userId) socket.emit("ride-driver-position", payload);
+        if (ownerId === userId) emitPosition(socket, payload);
       }
     },
   };

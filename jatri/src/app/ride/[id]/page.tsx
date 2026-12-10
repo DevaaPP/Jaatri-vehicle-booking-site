@@ -321,7 +321,7 @@ export default function RidePage() {
   const feedVersion = useRef(0);
   const currentDriver = useRef<string | undefined>(undefined);
   const gpsTimestamp = useRef(0);
-  const [gpsReceivedAt, setGpsReceivedAt] = useState(0);
+  const [gpsObservedAt, setGpsObservedAt] = useState(0);
   const [gpsStale, setGpsStale] = useState(true);
   const renderedId = useRef(id);
   renderedId.current = id;
@@ -504,7 +504,7 @@ export default function RidePage() {
       const changedDriver = nextDriver !== currentDriver.current;
       if (changedDriver) {
         gpsTimestamp.current = 0;
-        setGpsReceivedAt(0);
+        setGpsObservedAt(0);
         setGpsStale(true);
       }
       currentDriver.current = nextDriver;
@@ -524,7 +524,7 @@ export default function RidePage() {
     const controller = new AbortController();
     feedVersion.current++;
     gpsTimestamp.current = 0;
-    setGpsReceivedAt(0);
+    setGpsObservedAt(0);
     setGpsStale(true);
     currentDriver.current = undefined;
     setBooking(null);
@@ -552,7 +552,7 @@ export default function RidePage() {
         const changedDriver = nextDriver !== currentDriver.current;
         if (changedDriver || RIDER_TRACKING_TERMINAL.has(data.status)) {
           gpsTimestamp.current = 0;
-          setGpsReceivedAt(0);
+          setGpsObservedAt(0);
           setGpsStale(true);
           setDriverPos(null);
         }
@@ -569,11 +569,15 @@ export default function RidePage() {
         if (fields.status !== "confirmed") setChatOpen(false);
         setIsSocketConnected(true);
       },
-      onPosition({ latitude, longitude, timestamp }) {
+      onPosition({ latitude, longitude, timestamp, ageMs }) {
         if (timestamp <= gpsTimestamp.current || !currentDriver.current) return;
         gpsTimestamp.current = timestamp;
-        setGpsReceivedAt(Date.now());
-        setGpsStale(false);
+        const now = Date.now();
+        const age = typeof ageMs === "number" && Number.isFinite(ageMs)
+          ? Math.max(0, ageMs)
+          : Math.max(0, now - timestamp);
+        setGpsObservedAt(now - age);
+        setGpsStale(age >= 20_000);
         setDriverPos([latitude, longitude]);
       },
       onWaiting() {
@@ -632,12 +636,12 @@ export default function RidePage() {
   }, [id, canTrack]);
 
   useEffect(() => {
-    if (!canTrack || !gpsReceivedAt) return;
+    if (!canTrack || !gpsObservedAt) return;
     // Presentation only: never fetch or ping for a point just because it ages.
-    const staleAt = gpsReceivedAt + 20_000;
+    const staleAt = gpsObservedAt + 20_000;
     const timer = setTimeout(() => setGpsStale(true), Math.max(0, staleAt - Date.now()));
     return () => clearTimeout(timer);
-  }, [canTrack, gpsReceivedAt]);
+  }, [canTrack, gpsObservedAt]);
 
   const driverLocationIsLastKnown = Boolean(driverPos) && (gpsStale || !isSocketConnected);
 
