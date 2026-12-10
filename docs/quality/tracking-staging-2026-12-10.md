@@ -27,8 +27,11 @@ A different rider received no GPS for the booking. Stale and out-of-order
 samples, double delivery, and post-completion updates were checked. MongoDB
 change streams delivered the terminal state. The gateway suite passed 31 tests.
 The Next.js production build, including TypeScript, passed with rider push
-enabled. The 390px browser fixture verified that a replayed old position showed
-“Last known location”; the device/network and hosted topology are separate gates.
+enabled. The 390px Chromium fixture passed: replayed old GPS showed “Last known location,”
+driver geolocation moved the rider marker, and the rider issued zero HTTP status
+reads across idle tracking, reconnect, stream recovery and cancellation. This
+browser fixture used loopback transport; physical phones and the hosted topology
+are separate gates.
 
 The largest run measured **60,000 MongoDB queries for 60,000 GPS updates**,
 approximately 2,000 lookups/s at this cadence. This is an important hosted
