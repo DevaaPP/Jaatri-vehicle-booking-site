@@ -115,6 +115,13 @@ export function installLiveGpsHandler(socket, {
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
         Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return;
 
+    // New clients report sensor age relative to their own clock. Stamp at
+    // receipt (before the DB lookup), preserving that age without trusting an
+    // absolute device clock. Older clients keep the legacy receipt timestamp.
+    const age = data.sampleAgeMs ?? 0;
+    if (!Number.isFinite(age) || age < 0 || age > 20_000) return;
+    const receivedAt = now();
+
     try {
       const booking = await findBooking(bookingId);
       if (!booking || String(booking.driver ?? "") !== String(socket.userId)) return;
@@ -127,7 +134,7 @@ export function installLiveGpsHandler(socket, {
         latitude,
         longitude,
         status: booking.status || "arriving",
-        timestamp: now(),
+        timestamp: receivedAt - Math.round(age),
       }, null, booking);
     } catch (err) {
       console.error("[SocketSecurity] driver-location-update error:", err);

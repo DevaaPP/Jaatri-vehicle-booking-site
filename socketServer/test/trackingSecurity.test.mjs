@@ -207,3 +207,21 @@ test("an assigned driver's normal GPS packet reaches the publisher once", async 
   await dispatch();
   assert.deepEqual(published.map((item) => item[2].timestamp), [0, 900, 1500]);
 });
+
+test("GPS age is preserved before I/O and invalid or stale age skips the lookup", async () => {
+  let handler, reads = 0, time = 100_000;
+  const published = [];
+  installLiveGpsHandler({ userId: "driver", on: (event, fn) => { handler = fn; } }, {
+    canonicalBookingId: (id) => id,
+    async findBooking() { reads++; time += 300; return { driver: "driver", user: "rider", status: "started" }; },
+    publish: (...args) => published.push(args[2]),
+    now: () => time,
+  });
+  const position = { bookingId: "ride", latitude: 1, longitude: 2 };
+  for (const sampleAgeMs of [-1, 20001, "1000", Infinity]) await handler({ ...position, sampleAgeMs });
+  assert.equal(reads, 0);
+  await handler({ ...position, sampleAgeMs: 900 });
+  await handler(position);
+  assert.equal(reads, 2);
+  assert.deepEqual(published.map(({ timestamp }) => timestamp), [99_100, 100_300]);
+});

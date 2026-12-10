@@ -23,3 +23,61 @@ The rider map draws distinct, directional top-down vehicles (compact car, sedan,
 Run `node e2e/rider-vehicle-markers.mjs` using the same loopback ports and build. It uses two browser contexts to exercise the real driver's geolocation callback, gateway and rider marker, including assignment artwork, direction, reconnection and a pause in driver GPS. Separately check a real test phone switching to Maps and back before release; a web-based driver page may not receive GPS updates while hidden or while the phone is locked.
 
 To verify merge compatibility before deploying the gateway, build without the flag and run the same two-browser fixture with `AUDIT_EXPECT_LEGACY=true`. This uses an older socket protocol and checks that the rider receives legacy GPS and can finish the ride normally.
+
+## Optional cross-gateway position relay
+
+The private `/rider-live` feed can use TCP Redis to carry GPS across gateways.
+The default is **disabled**. In an isolated environment, set these server-side
+variables on each gateway:
+
+| Variable | Purpose |
+| --- | --- |
+| `RIDER_POSITION_RELAY_ENABLED=true` | Opt in on every replica taking part in the test. |
+| `RIDER_POSITION_REDIS_URL` | Dedicated Redis TCP URL. Use `rediss://` for hosted Redis; this is not an Upstash REST URL. |
+| `RIDER_POSITION_REDIS_PREFIX` | Identical on replicas of the same environment; unique across environments. |
+
+The sending gateway still checks the current booking and assigned driver in
+MongoDB. Redis atomically records a newer point for that booking/owner/driver
+and publishes it. The receiving gateway delivers only to the locally authorized
+rider subscription. Owner and assignment are checked against the authoritative
+booking snapshot. Redis holds the latest position for at most 90 seconds, not a
+trip history. Reconnect reads that point after authorization and preserves its
+observation timestamp and age. New clients don't queue GPS during disconnects;
+samples that arrive more than 20 seconds old are not forwarded as live updates.
+The web rider marks a replayed position stale using the server-reported age.
+If the relay disconnects, affected private feeds go into the reconnecting state
+and reseed after it recovers. The health endpoint reports `riderPositionRelay`
+without changing the endpoint's HTTP status.
+
+**This is not a general Socket.IO cluster rollout.** Legacy booking/public
+rooms, dispatch offers, chat/calls, driver presence and WhatsApp pairing still
+need their own multi-instance rollout or isolation. Do not add replicas to the
+existing production gateway solely on the basis of this benchmark. Keep Mongo,
+Redis, credentials and payment services isolated in hosted staging, and confirm
+the actual hosted Redis limits at the intended message rate. The Redis channel
+is shared by the participating replicas; each receives the full GPS event stream.
+Do not use it to carry OTPs, addresses, or raw bookings.
+
+### Isolated integration and load verification
+
+With local Redis and MongoDB executables available, the following starts new
+loopback-only services, a fresh single-node MongoDB replica set, and real
+gateway processes. It starts Meta-provider mode without credentials so no
+WhatsApp pairing or messages occur. It does not read deployment URLs or
+production credentials. Use a per-process open file limit above 10,000 for the
+full load. The three levels are separate 30-second runs rather than a soak test.
+
+```sh
+npm ci --prefix socketServer
+export BENCH_MONGOD=/path/to/mongod
+export BENCH_REDIS_SERVER=/path/to/redis-server
+node socketServer/bench/tracking-staging-check.mjs
+for n in 1000 5000 10000; do
+  node socketServer/bench/tracking-staging-load.mjs "$n"
+done
+```
+
+Before production rollout, repeat in isolated hosted staging with the actual load
+balancer, validate the remaining socket features with more than one replica,
+and run a longer soak plus restart and Redis outage tests. Track MongoDB query
+and pool metrics; the driver check still incurs one booking read per GPS update.

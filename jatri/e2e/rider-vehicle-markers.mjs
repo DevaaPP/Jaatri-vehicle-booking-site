@@ -158,6 +158,11 @@ try {
   phase = "started";
   stream.change({ operationType: "update", documentKey: { _id: trip } });
   await page.getByText("On the Way", { exact: true }).first().waitFor();
+  feed.publishPosition(trip, { driver: driver._id, user: rider.id, status: phase },
+    { latitude: 26.151, longitude: 91.731, timestamp: Date.now() - 25_000 });
+  await page.getByText("Last known location", { exact: true }).waitFor();
+  assert.equal(statusRequests, 0, "an old stored position did not trigger rider polling");
+  console.log("An old position published after a snapshot stays labelled Last known location.");
   // Start the real driver app in another browsing context. The browser GPS
   // fixture dispatches watchPosition callbacks using Playwright geolocation.
   const driverContext = await browser.newContext({viewport: {width: 390, height: 780}, permissions: ["geolocation"], geolocation: {latitude: 26.155, longitude: 91.735, accuracy: 6}, serviceWorkers: "block"});
