@@ -81,3 +81,8 @@ Before production rollout, repeat in isolated hosted staging with the actual loa
 balancer, validate the remaining socket features with more than one replica,
 and run a longer soak plus restart and Redis outage tests. Track MongoDB query
 and pool metrics; the driver check still incurs one booking read per GPS update.
+
+For separate tracking-only replicas, see [Two tracking gateways: rollout and
+rollback](../operations/two-tracking-gateways.md). The current bench scripts
+use the primary plus two tracking-only instances; the initial relay report
+records the earlier topology with two full gateway processes.

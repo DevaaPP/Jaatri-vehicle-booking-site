@@ -8,6 +8,7 @@ import crypto from "crypto"
 import mongoose from "mongoose"
 import { makeRiderLiveFeed, riderLivePipeline } from "./riderLiveFeed.js";
 import { makeRiderPositionRelay } from "./riderPositionRelay.js";
+import { makeGpsBookingBatch } from "./gpsBookingBatch.js";
 import { readRiderSnapshot } from "./riderSnapshot.js";
 import { getTrackingExpiry, isTerminalBookingStatus, isTrackingTokenExpired, sanitizePublicTrackingEvent } from "./trackingSecurity.js"
 
@@ -16,8 +17,11 @@ import { createSocketRateLimiter, directRidePayload, hasRiderFields, installLive
 dotenv.config()
 
 import User from "./models/user.models.js";
-import otpRoutes from "./routes/otpRoutes.js";
-import { initializeWhatsApp, baileysService } from "./services/whatsapp/index.js";
+const mode = process.env.SOCKET_GATEWAY_MODE || "main";
+if (!["main", "rider-tracking"].includes(mode)) throw new Error("Invalid SOCKET_GATEWAY_MODE");
+const trackingOnly = mode === "rider-tracking";
+const relayEnabled = process.env.RIDER_POSITION_RELAY_ENABLED === "true";
+if (trackingOnly && !relayEnabled) throw new Error("rider-tracking gateway requires the Redis relay");
 
 // ── Database Connection ──────────────────────────────────────────────────────
 const mongoUri = process.env.MONGODB_URI || process.env.MONGODB_URL;
@@ -31,7 +35,7 @@ try {
   console.log("Database connected successfully");
 } catch (error) {
   console.error("Database connection error:", error.message || error);
-  if (process.env.NODE_ENV === "production") {
+  if (trackingOnly || process.env.NODE_ENV === "production") {
     process.exit(1);
   } else {
     console.warn("[Database] Running in disconnected development/testing mode; database operations will wait or fail gracefully.");
@@ -82,14 +86,15 @@ app.use(cors({ origin: corsDelegate, credentials: true }));
 app.use(express.json({ limit: "1mb" }));
 
 // ── WhatsApp OTP Microservice Endpoints ─────────────────────────────────────
-app.use("/api/otp", otpRoutes);
+const whatsApp = trackingOnly ? null : await import("./services/whatsapp/index.js");
+if (!trackingOnly) app.use("/api/otp", (await import("./routes/otpRoutes.js")).default);
 
 // ── Socket.IO Gateway Server ─────────────────────────────────────────────────
 const io = new Server(server, {
   maxHttpBufferSize: 1e6, // 1MB payload ceiling prevents memory exhaustion attacks
   pingTimeout: 20000,
   pingInterval: 25000,
-  transports: ["websocket", "polling"],
+  transports: trackingOnly ? ["websocket"] : ["websocket", "polling"],
   cors: {
     origin: (origin, callback) => callback(null, isOriginAllowed(origin)),
     credentials: true,
@@ -102,6 +107,8 @@ app.get(["/", "/health"], (req, res) => {
   res.json({
     status: "ok",
     service: "RideNow Realtime Socket Gateway",
+    mode,
+    gpsAuthorizationBatch: gpsBookingBatch?.stats() ?? null,
     uptimeSeconds: Math.floor(process.uptime()),
     riderLiveReady: riderLiveFeed.isReady,
     riderPositionRelay: riderPositionRelay ? (riderPositionRelay.ready ? "ready" : "waiting") : "disabled",
@@ -127,14 +134,38 @@ async function findSocketBooking(bookingId) {
   );
 }
 
-const riderPositionRelay = process.env.RIDER_POSITION_RELAY_ENABLED === "true"
+// Tracker replicas implement GPS and rider snapshots only. Dispatch,
+// presence, shared links, OTP, and internal emits stay on the primary.
+const gpsBookingBatch = (trackingOnly || process.env.RIDER_GPS_BATCH_ENABLED === "true")
+  ? makeGpsBookingBatch({
+    readMany: (ids) => mongoose.connection.collection("bookings").find(
+      { _id: { $in: ids.map((id) => new mongoose.Types.ObjectId(id)) } },
+      { projection: { user: 1, driver: 1, status: 1 }, maxTimeMS: 700, timeoutMS: 1000 },
+    ).toArray(),
+  })
+  : null;
+const gpsIngress = trackingOnly ? io.of("/driver-gps") : null;
+const riderPositionRelay = relayEnabled
   ? makeRiderPositionRelay({
     url: process.env.RIDER_POSITION_REDIS_URL,
     prefix: process.env.RIDER_POSITION_REDIS_PREFIX,
-    onPosition: (point) => riderLiveFeed.publishPosition(point.bookingId, {
-      user: point.ownerId, driver: point.driverId,
-    }, point),
-    onReady: (ready) => riderLiveFeed.setPositionReady(ready),
+    onPosition: (point) => {
+      const booking = { user: point.ownerId, driver: point.driverId };
+      riderLiveFeed.publishPosition(point.bookingId, booking, point);
+      // One compatibility bridge on the primary, only when a legacy room is
+      // interested. Never bridge the primary's own direct GPS a second time.
+      if (!trackingOnly && point.forwardLegacy === true &&
+          io.sockets.adapter.rooms.has(`booking-${point.bookingId}`)) {
+        void emitToBookingRoom(point.bookingId, "driver-location", {
+          bookingId: point.bookingId, latitude: point.latitude,
+          longitude: point.longitude, timestamp: point.timestamp,
+        }, null, booking).catch(() => {});
+      }
+    },
+    onReady: (ready) => {
+      riderLiveFeed.setPositionReady(ready);
+      if (gpsIngress) gpsIngress.emit("gps-ingress-availability", ready);
+    },
   })
   : null;
 const riderLiveFeed = makeRiderLiveFeed({
@@ -149,6 +180,9 @@ const riderLiveFeed = makeRiderLiveFeed({
 
 const riderLive = io.of("/rider-live");
 riderLive.use(async (socket, next) => {
+  if (trackingOnly && (draining || !riderLiveFeed.isReady)) {
+    return next(new Error("Live feed unavailable"));
+  }
   const { token, bookingId } = socket.handshake.auth ?? {};
   const rider = verifySocketToken(token);
   const id = canonicalBookingId(bookingId);
@@ -168,8 +202,54 @@ riderLive.on("connection", (socket) => {
   const { id, userId } = socket.data.riderSubscription;
   riderLiveFeed.subscribe(socket, id, userId);
 });
+// The partner app can direct only GPS to these replicas. The regular
+// partner connection remains on the primary for dispatch/calls/presence.
+if (gpsIngress) {
+  const ingressRateLimit = createSocketRateLimiter();
+  gpsIngress.use(async (socket, next) => {
+    if (draining || !riderLiveFeed.isReady) return next(new Error("GPS ingress unavailable"));
+    const { token, bookingId } = socket.handshake.auth ?? {};
+    const driver = verifySocketToken(token);
+    const id = canonicalBookingId(bookingId);
+    if (!id || !driver?.userId || !driver.exp || !mongoose.Types.ObjectId.isValid(driver.userId)) {
+      return next(new Error("Driver sign-in required"));
+    }
+    try {
+      const user = await User.findById(driver.userId).select("_id role isVendorBlocked").lean().maxTimeMS(5_000);
+      if (!user || user.isVendorBlocked || !["driver", "vendor"].includes(user.role)) {
+        return next(new Error("Driver sign-in required"));
+      }
+      socket.userId = String(user._id);
+      socket.data.gpsBookingId = id;
+      next();
+    } catch {
+      next(new Error("GPS ingress unavailable"));
+    }
+  });
+  gpsIngress.on("connection", (socket) => {
+    installSocketRateLimit(socket, ingressRateLimit);
+    installLiveGpsHandler(socket, {
+      canonicalBookingId: (value) => {
+        const id = canonicalBookingId(value);
+        return id === socket.data.gpsBookingId ? id : null;
+      },
+      findBooking: (id) => gpsBookingBatch.find(id),
+      publish: (id, _event, update, _from, booking) =>
+        riderPositionRelay.publish(id, booking, update, { forwardLegacy: true }),
+      revokeObservers: async () => {}, // Public observers never connect here.
+    });
+    socket.on("disconnect", () => ingressRateLimit.delete(socket.id));
+  });
+}
 riderLiveFeed.start();
 void riderPositionRelay?.start();
+
+let draining = false;
+app.get("/readyz", (req, res) => {
+  const ready = !draining && mongoose.connection.readyState === 1 &&
+    (!trackingOnly || riderLiveFeed.isReady);
+  res.status(ready ? 200 : 503).json({ ready, mode });
+});
 
 async function emitToBookingRoom(bookingId, event, data, excludeSocketId = null, knownBooking) {
   const id = canonicalBookingId(bookingId);
@@ -254,7 +334,7 @@ async function revokePublicTrackingObservers(bookingId) {
 }
 
 // ── Authoritative Internal Event Emission Endpoint ───────────────────────────
-app.post("/emit", async (req, res) => {
+if (!trackingOnly) app.post("/emit", async (req, res) => {
   const secret = req.headers["x-socket-secret"] || req.headers["x-internal-secret"];
   if (!secret) {
     return res.status(401).json({ success: false, error: "Missing x-socket-secret header" });
@@ -347,6 +427,7 @@ function verifySocketToken(token) {
 
 // ── Handshake Authentication Middleware ──────────────────────────────────────
 io.use(async (socket, next) => {
+  if (trackingOnly) return next(new Error("Only tracking namespaces are available"));
   try {
     const authPayload = socket.handshake.auth || {};
     const token =
@@ -587,7 +668,7 @@ io.on("connection", (socket) => {
 
   installLiveGpsHandler(socket, {
     canonicalBookingId,
-    findBooking: findSocketBooking,
+    findBooking: gpsBookingBatch ? (id) => gpsBookingBatch.find(id) : findSocketBooking,
     publish: async (id, event, data, from, booking) => {
       // For the private feed, the broker echoes to this instance too. Do not
       // send a second direct event or leak private feed data into public rooms.
@@ -709,15 +790,18 @@ io.on("connection", (socket) => {
 server.listen(port, process.env.SOCKET_BIND_HOST || undefined, () => {
   console.log(`RideNow Realtime Socket Gateway listening on port ${port}`);
   // Initialize persistent WhatsApp pairing & transport service
-  initializeWhatsApp().catch((err) => {
+  whatsApp?.initializeWhatsApp().catch((err) => {
     console.error("[WhatsApp Service] Startup exception:", err?.message || err);
   });
 });
 
-process.on("SIGTERM", async () => {
+async function shutdown() {
+  if (draining) return;
+  draining = true;
+  gpsBookingBatch?.stop();
   console.log("SIGTERM received, shutting down gracefully...");
   try {
-    await baileysService.destroy();
+    await whatsApp?.baileysService.destroy();
   } catch (e) {}
   await riderLiveFeed.stop();
   await riderPositionRelay?.stop();
@@ -727,4 +811,7 @@ process.on("SIGTERM", async () => {
       process.exit(0);
     });
   });
-});
+}
+
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);

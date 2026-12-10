@@ -14,7 +14,7 @@ export function subscribeRiderLive(
     onEnded: () => void;
   },
 ) {
-  const base = (process.env.NEXT_PUBLIC_SOCKET_SERVER || process.env.NEXT_PUBLIC_SOCKET_SERVER_URL ||
+  const base = (process.env.NEXT_PUBLIC_RIDER_TRACKING_SOCKET_URL || process.env.NEXT_PUBLIC_SOCKET_SERVER || process.env.NEXT_PUBLIC_SOCKET_SERVER_URL ||
     "http://localhost:5000").replace(/\/$/, "");
   const socket = io(`${base}/rider-live`, {
     transports: ["websocket"],

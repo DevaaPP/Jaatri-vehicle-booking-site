@@ -46,6 +46,17 @@ const feed = makeRiderLiveFeed({
   onError: () => {},
   retryMs: 650,
 });
+function installFixtureGps(socket, via) {
+  installLiveGpsHandler(socket, {
+    canonicalBookingId: id => id === trip ? id : null,
+    findBooking: async () => ({ user: rider.id, driver: driver.id, status: phase }),
+    publish: (id, event, data, exclude, booking) => {
+      forwarded.push({ ...data, at: Date.now(), via });
+      feed.publishPosition(id, booking, data);
+    },
+    revokeObservers: async () => {},
+  });
+}
 io.on("connection", (socket) => {
   installSocketRateLimit(socket, limiter);
   const identify = token => {
@@ -55,17 +66,21 @@ io.on("connection", (socket) => {
   identify(socket.handshake.auth?.token);
   socket.on("authenticate", (data, ack) => { identify(data?.token); if (typeof ack === "function") ack({ success: true }); });
   socket.on("driver-location-update", (data) => inbound.push({ data, at: Date.now(), user: socket.userId }));
-  installLiveGpsHandler(socket, {
-    canonicalBookingId: id => id === trip ? id : null,
-    findBooking: async () => ({ user: rider.id, driver: driver.id, status: phase }),
-    publish: (id, event, data, exclude, booking) => {
-      forwarded.push({ ...data, at: Date.now() });
-      feed.publishPosition(id, booking, data);
-    },
-    revokeObservers: async () => {},
-  });
+  installFixtureGps(socket, "primary");
   socket.on("join-booking", ({ bookingId }) => socket.join("booking-" + bookingId));
   socket.on("leave-booking", (id) => socket.leave("booking-" + id));
+});
+const dedicated = process.env.AUDIT_TRACKING_ORIGIN === "true" ? io.of("/driver-gps") : null;
+dedicated?.use((socket, next) => {
+  if (socket.handshake.auth?.token !== "fixture-driver-token" ||
+      socket.handshake.auth?.bookingId !== trip) return next(new Error("invalid fixture driver credentials"));
+  next();
+});
+dedicated?.on("connection", (socket) => {
+  socket.userId = driver.id;
+  installSocketRateLimit(socket, limiter);
+  socket.on("driver-location-update", (data) => inbound.push({ data, at: Date.now(), user: socket.userId }));
+  installFixtureGps(socket, "dedicated");
 });
 ns?.use((socket, next) => {
   assert.equal(socket.conn.transport.name, "websocket");
@@ -207,6 +222,14 @@ try {
   await moveDriver(26.159, 91.739);
   assert.notEqual(await marker.evaluate(el => el.style.transform), initial);
   assert.equal(gatewayReads, readsBeforeGps);
+
+  if (dedicated) {
+    assert.ok(forwarded.some(p => p.via === "dedicated"), "the separate GPS namespace did not carry driver updates");
+    dedicated.emit("gps-ingress-availability", false);
+    await moveDriver(26.160, 91.741);
+    assert.ok(forwarded.some(p => p.longitude === 91.741 && p.via === "primary"), "GPS outage did not fall back to primary");
+    dedicated.emit("gps-ingress-availability", true);
+  }
 
   for (const s of ns.sockets.values()) s.conn.close();
   await page.getByText("Live tracking reconnecting…").waitFor();
