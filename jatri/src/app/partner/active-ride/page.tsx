@@ -347,6 +347,7 @@ export default function DriverRidePage() {
     const driverId = (booking?.driver as any)?._id || booking?.driver;
     const socket = getSocket(driverId ? { userId: String(driverId) } : undefined);
     let latest: GeolocationPosition | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     const sendPosition = (pos: GeolocationPosition, reconnect = false) => {
       const b = bookingRef.current;
       if (!b?._id || TERMINAL.includes(b.status)) return;
@@ -360,6 +361,17 @@ export default function DriverRidePage() {
       setDriverPos([lat, lng]);
       const sampleAgeMs = Math.max(0, now - pos.timestamp);
       if (!socket.connected || sampleAgeMs > 20_000) return;
+      if (!socket.io.engine?.transport.writable) {
+        // Socket.IO intentionally drops volatile writes during a transport
+        // flush. Retry only the newest sample, not every pending packet.
+        if (retry === undefined) retry = setTimeout(() => {
+          retry = undefined;
+          if (latest) sendPosition(latest, reconnect);
+        }, 100);
+        return;
+      }
+      clearTimeout(retry);
+      retry = undefined;
       lastGpsEmitRef.current = { time: now, lat, lng };
       socket.volatile.emit("driver-location-update", {
         bookingId: b._id, latitude: lat, longitude: lng, sampleAgeMs,
@@ -374,6 +386,7 @@ export default function DriverRidePage() {
     );
     return () => {
       socket.off("connect", connected);
+      clearTimeout(retry);
       navigator.geolocation.clearWatch(watchId);
     };
   }, [booking?._id, booking?.status]);
