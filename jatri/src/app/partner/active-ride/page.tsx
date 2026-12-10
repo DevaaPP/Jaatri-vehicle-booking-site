@@ -2,6 +2,7 @@
 
 
 
+import { io as openSocket } from "socket.io-client";
 import nextDynamic from "next/dynamic";
 import { Call112, EmergencySosDialog, SosStatus, emergencyAction, recordRideSos } from "@/features/rides/components/EmergencySos";
 import {
@@ -15,7 +16,7 @@ import {
 } from "lucide-react";
 import { HomeIcon } from "@/shared/components/icons/AppIcons";
 import Link from "next/link";
-import { getSocket, joinBookingRoom, leaveBookingRoom } from "@/lib/socket";
+import { fetchSocketToken, getSocket, joinBookingRoom, leaveBookingRoom } from "@/lib/socket";
 import { useEffect, useId, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { IUser } from "@/models/user.model";
@@ -345,7 +346,13 @@ export default function DriverRidePage() {
     if (!navigator.geolocation) return;
 
     const driverId = (booking?.driver as any)?._id || booking?.driver;
-    const socket = getSocket(driverId ? { userId: String(driverId) } : undefined);
+    const primarySocket = getSocket(driverId ? { userId: String(driverId) } : undefined);
+    const origin = process.env.NEXT_PUBLIC_RIDER_TRACKING_SOCKET_URL?.replace(/\/$/, "");
+    const gpsSocket = origin ? openSocket(`${origin}/driver-gps`, {
+      transports: ["websocket"], forceNew: true, autoConnect: false,
+      auth: (send) => void fetchSocketToken().then((token) => send({ token, bookingId: booking._id })),
+    }) : null;
+    let dedicatedAvailable = false;
     let latest: GeolocationPosition | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const sendPosition = (pos: GeolocationPosition, reconnect = false) => {
@@ -360,6 +367,7 @@ export default function DriverRidePage() {
       if (!reconnect && !((timeElapsed >= 2000 && movedSignificantly) || timeElapsed >= 8000)) return;
       setDriverPos([lat, lng]);
       const sampleAgeMs = Math.max(0, now - pos.timestamp);
+      const socket = dedicatedAvailable && gpsSocket?.connected ? gpsSocket : primarySocket;
       if (!socket.connected || sampleAgeMs > 20_000) return;
       if (!socket.io.engine?.transport.writable) {
         // Socket.IO intentionally drops volatile writes during a transport
@@ -378,14 +386,28 @@ export default function DriverRidePage() {
       });
     };
     const connected = () => { if (latest) sendPosition(latest, true); };
-    socket.on("connect", connected);
+    const availability = (available: boolean) => {
+      dedicatedAvailable = available === true;
+      connected();
+    };
+    const gpsConnected = () => availability(true);
+    const gpsDisconnected = () => availability(false);
+    primarySocket.on("connect", connected);
+    gpsSocket?.on("connect", gpsConnected);
+    gpsSocket?.on("disconnect", gpsDisconnected);
+    gpsSocket?.on("gps-ingress-availability", availability);
+    gpsSocket?.connect();
     const watchId = navigator.geolocation.watchPosition(
       pos => { latest = pos; sendPosition(pos); },
       err => console.error("GPS error:", err),
       { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
     );
     return () => {
-      socket.off("connect", connected);
+      primarySocket.off("connect", connected);
+      gpsSocket?.off("connect", gpsConnected);
+      gpsSocket?.off("disconnect", gpsDisconnected);
+      gpsSocket?.off("gps-ingress-availability", availability);
+      gpsSocket?.disconnect();
       clearTimeout(retry);
       navigator.geolocation.clearWatch(watchId);
     };

@@ -49,7 +49,7 @@ export async function startServices(n) {
   const processes = new Map();
   const secret = randomBytes(32).toString("hex");
   const prefix = `qa:${randomBytes(8).toString("hex")}`;
-  let mongo, direct, redis;
+  let mongo, direct, redis, redisProcess;
   function launch(exe, args, opts = {}) {
     const p = spawn(exe, args, { stdio: ["ignore", "ignore", "pipe"], ...opts });
     processes.set(p, "");
@@ -73,8 +73,11 @@ export async function startServices(n) {
     const mongoPort = await port(), redisPort = await port();
     launch(process.env.BENCH_MONGOD, ["--dbpath", temp, "--port", String(mongoPort),
       "--bind_ip", host, "--nounixsocket", "--replSet", "jaatriQA", "--wiredTigerCacheSizeGB", "0.5", "--logpath", join(temp, "mongo.log")]);
-    launch(process.env.BENCH_REDIS_SERVER, ["--bind", host, "--port", String(redisPort),
-      "--protected-mode", "yes", "--save", "", "--appendonly", "no"]);
+    function startRedis() {
+      redisProcess = launch(process.env.BENCH_REDIS_SERVER, ["--bind", host, "--port", String(redisPort),
+        "--protected-mode", "yes", "--save", "", "--appendonly", "no"]);
+    }
+    startRedis();
     const base = `mongodb://${host}:${mongoPort}`;
     direct = new MongoClient(`${base}/?directConnection=true`, { serverSelectionTimeoutMS: 1500 });
     await eventually(() => direct.connect(), "Mongo process").catch(async (e) => {
@@ -103,12 +106,13 @@ export async function startServices(n) {
       }
       await Promise.all([db.collection("users").insertMany(users), db.collection("bookings").insertMany(bookings)]);
     }
-    async function startGateway() {
+    async function startGateway({ mode = "main", batch = false } = {}) {
       const p = await port();
       const child = launch(process.execPath, [join(socketRoot, "index.js")], {
         cwd: temp,
         env: { PATH: process.env.PATH, NODE_ENV: "production", PORT: String(p),
-          SOCKET_BIND_HOST: host, MONGODB_URI: mongoUri, SOCKET_INTERNAL_SECRET: secret,
+          SOCKET_BIND_HOST: host, SOCKET_GATEWAY_MODE: mode, RIDER_GPS_BATCH_ENABLED: String(batch),
+          MONGODB_URI: mongoUri, SOCKET_INTERNAL_SECRET: secret,
           WHATSAPP_PROVIDER: "meta", RIDER_POSITION_RELAY_ENABLED: "true",
           RIDER_POSITION_REDIS_URL: redisUrl, RIDER_POSITION_REDIS_PREFIX: prefix },
       });
@@ -120,9 +124,9 @@ export async function startServices(n) {
       }, "gateway ready").catch((e) => {
         throw new Error(`${e.message}: ${processes.get(child)}`, { cause: e });
       });
-      return { baseUrl, health, stop: () => stop(child), child };
+      return { baseUrl, health, mode, stop: () => stop(child), child };
     }
-    return { db, redis, prefix, secret, startGateway, close };
+    return { db, redis, prefix, secret, startGateway, stopRedis: () => stop(redisProcess), startRedis, close };
   } catch (error) {
     console.error([...processes.values()].filter(Boolean));
     await close();
