@@ -24,7 +24,7 @@ async function clients() {
     const socket = connect(urls[index] + namespace, {
       auth: {
         bookingId: id,
-        token: signUser(secret, toUserId(parseInt(id, 16), namespace ? "rider" : "driver")),
+        token: signUser(secret, toUserId(parseInt(id, 16), namespace === "/rider-live" ? "rider" : "driver")),
       }, forceNew: true, transports: ["websocket"], reconnection: false, timeout: 15000,
     });
     sockets.push(socket);
@@ -64,14 +64,15 @@ async function clients() {
           const jobs = [];
           for (let i = start; i < Math.min(m.end, start + 20); i++) {
             const id = toBookingId(i);
-            const driverNode = i % 2, cross = Math.floor(i / 2) % 2 === 0;
-            const entry = { id, driverNode, cross, sent: [], seen: new Set() };
-            const d = dial(driverNode, "", id);
+            const riderNode = 1 + i % 2;
+            const driverNode = 3 - riderNode;
+            const entry = { id, cross: true, sent: [], seen: new Set() };
+            const d = dial(driverNode, "/driver-gps", id);
             d.on("disconnect", () => disconnected++);
             d.on("connect_error", () => errors++);
             drivers.push(d);
             riders.push(entry);
-            jobs.push(gate(d, "connect"), openRider(entry, cross ? 1 - driverNode : driverNode));
+            jobs.push(gate(d, "connect"), openRider(entry, riderNode));
           }
           await Promise.all(jobs);
           await wait(10);
@@ -138,7 +139,7 @@ async function main() {
       const error = (e) => { clean(); fail(e); };
       const exit = (code, signal) => error(new Error(`Worker exited: ${code ?? signal}`));
       const read = (m) => { if (m.kind === kind) { clean(); done(m); } };
-      const timer = setTimeout(() => error(new Error(`Worker timeout for ${kind}`)), 100000);
+      const timer = setTimeout(() => error(new Error(`Worker timeout for ${kind}`)), 308000);
       child.on("message", read);
       child.once("exit", exit);
       child.once("error", error);
@@ -146,7 +147,11 @@ async function main() {
     });
   }
   try {
-    const gateways = [await stage.startGateway(), await stage.startGateway()];
+    const gateways = await Promise.all([
+      stage.startGateway({ batch: true }),
+      stage.startGateway({ mode: "rider-tracking" }),
+      stage.startGateway({ mode: "rider-tracking" }),
+    ]);
     const urls = gateways.map((g) => g.baseUrl);
     const workers = Array.from({ length: clientWorkers }, () => startChild("clients"));
     const begin = Date.now(), perWorker = n / clientWorkers;
@@ -155,12 +160,14 @@ async function main() {
     })));
     const setupSeconds = +((Date.now() - begin) / 1000).toFixed(2);
     const before = await Promise.all(gateways.map((g) => g.health()));
-    assert.deepEqual(before.map((g) => g.connectedSockets), [n, n]);
+    assert.deepEqual(before.map((g) => g.connectedSockets), [0, n, n]);
     assert(before.every((g) => g.riderLiveReady && g.riderPositionRelay === "ready"));
 
     const dbQueries = async () => Number((await stage.db.admin().serverStatus()).opcounters.query);
     const dbBefore = await dbQueries();
-    const rounds = 6;
+    const rounds = Number(process.env.BENCH_GPS_ROUNDS ?? 6);
+    assert(Number.isInteger(rounds) && rounds > 0 && rounds <= 54,
+      "Use 1–54 GPS rounds; per-worker timeout is adjustable below");
     const results = await Promise.all(workers.map((w) => expect(w, "result", {
       kind: "run", tag: 20, rounds, start: Date.now() + 1000,
     })));
@@ -176,12 +183,19 @@ async function main() {
       duplicate: sum("duplicates"), wrongRide: sum("wrongRide"),
       connectionErrors: sum("errors"), disconnects: sum("disconnected"),
       mongoQueriesDuringRun: dbAfter - dbBefore,
+      gpsBatchReads: after.slice(1).reduce((t, g, i) => t + g.gpsAuthorizationBatch.reads - before[i + 1].gpsAuthorizationBatch.reads, 0),
+      gpsBatchIds: after.slice(1).reduce((t, g, i) => t + g.gpsAuthorizationBatch.checked - before[i + 1].gpsAuthorizationBatch.checked, 0),
+      gpsBatchRejected: after.slice(1).reduce((t, g) => t + g.gpsAuthorizationBatch.rejected, 0),
+      gpsBatchFailures: after.slice(1).reduce((t, g) => t + g.gpsAuthorizationBatch.failures, 0),
       schedulerLagMaxMs: Math.max(...results.map((r) => r.schedulerLagMax)),
     };
     console.log(JSON.stringify(run, null, 2));
     assert.equal(run.sent, n * rounds);
     assert.equal(run.wrongRide + run.duplicate + run.disconnects + run.connectionErrors, 0);
-    assert(after.every((g) => g.riderLiveReady && g.connectedSockets === n));
+    assert(after.every((g) => g.riderLiveReady));
+    assert.deepEqual(after.map((g) => g.connectedSockets), [0, n, n]);
+    assert.equal(run.gpsBatchRejected + run.gpsBatchFailures, 0);
+    assert.equal(run.gpsBatchIds, run.sent);
     assert.equal(run.all.n, run.sent, "undelivered GPS updates");
   } finally {
     for (const child of children) if (child.connected) child.send({ kind: "stop" }, () => {});

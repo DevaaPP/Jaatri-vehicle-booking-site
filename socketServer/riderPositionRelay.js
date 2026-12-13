@@ -88,11 +88,12 @@ export function makeRiderPositionRelay({ url, prefix, onPosition, onReady, onErr
       refreshReady();
       for (const client of [subscriber, publisher]) if (client.isOpen) client.destroy();
     },
-    async publish(bookingId, booking, point) {
+    async publish(bookingId, booking, point, { forwardLegacy = false } = {}) {
       if (!ready) return false;
       const raw = JSON.stringify({
         bookingId, ownerId: String(booking.user ?? ""), driverId: String(booking.driver ?? ""),
         latitude: point.latitude, longitude: point.longitude, timestamp: point.timestamp,
+        forwardLegacy: forwardLegacy === true,
       });
       const p = decode(raw);
       if (!p || Date.now() - p.timestamp > maxAgeMs) return false;
