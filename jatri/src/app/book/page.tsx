@@ -19,7 +19,7 @@ import {
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useId, useTransition } from "react";
 import nextDynamic from "next/dynamic";
 import { useSelector } from "react-redux";
 import { useSession } from "next-auth/react";
@@ -100,6 +100,7 @@ export default function BookPage() {
   const router = useRouter();
   const { t } = useTranslation();
   const prefersReducedMotion = useReducedMotion();
+  const [openingReview, startReviewTransition] = useTransition();
 
   const { data: session, status: sessionStatus } = useSession();
   const { userData } = useSelector((state: RootState) => state.user);
@@ -115,7 +116,7 @@ export default function BookPage() {
     if (pendingCheckoutRef.current && (userData || session?.user)) {
       pendingCheckoutRef.current = false;
       setShowAuthModal(false);
-      router.push("/checkout");
+      startReviewTransition(() => router.push("/checkout"));
     }
   }, [userData, session?.user, router]);
 
@@ -178,6 +179,39 @@ export default function BookPage() {
   const [mobileSheetState, setMobileSheetState] = useState<"down" | "half" | "up">("up");
   const sheetGesture = useRef<{ y: number; time: number } | null>(null);
   const sheetControlRef = useRef<HTMLButtonElement>(null);
+  const sheetDetailsRef = useRef<HTMLDivElement>(null);
+  const editRouteButtonRef = useRef<HTMLButtonElement>(null);
+  const routeEditorTitleRef = useRef<HTMLHeadingElement>(null);
+  const routeStartTitleRef = useRef<HTMLHeadingElement>(null);
+  const requestedEditorFocus = useRef<"editor" | "trigger" | null>(null);
+  const sheetDetailsId = useId();
+  const routeEditorId = useId();
+
+  useEffect(() => {
+    if (mapSelectionMode !== "none") {
+      if (isEditingRoute) requestedEditorFocus.current = "editor";
+      return;
+    }
+    if (requestedEditorFocus.current === "editor" && isEditingRoute) {
+      routeEditorTitleRef.current?.focus();
+      requestedEditorFocus.current = null;
+    } else if (requestedEditorFocus.current === "trigger" && !isEditingRoute) {
+      (editRouteButtonRef.current ?? routeStartTitleRef.current)?.focus();
+      requestedEditorFocus.current = null;
+    }
+  }, [isEditingRoute, mapSelectionMode]);
+
+  const closeRouteEditor = () => {
+    if (isEditingRoute) requestedEditorFocus.current = "trigger";
+    setIsEditingRoute(false);
+  };
+
+  const changeMobileSheet = (next: "down" | "half" | "up") => {
+    if (next === "down" && sheetDetailsRef.current?.contains(document.activeElement)) {
+      sheetControlRef.current?.focus({ preventScroll: true });
+    }
+    setMobileSheetState(next);
+  };
   const [isMobile, setIsMobile] = useState(false);
 
   useEffect(() => {
@@ -822,7 +856,7 @@ export default function BookPage() {
     }
 
     setActiveSearchField(null);
-    setIsEditingRoute(false);
+    closeRouteEditor();
   };
 
   const handleGeolocationSuccess = async (coords: GeolocationCoordinates) => {
@@ -1106,7 +1140,6 @@ export default function BookPage() {
       } else if (p && !d) {
         // Pickup provided but no drop -> prompt drop input
         setActiveSearchField("drop");
-        setIsEditingRoute(true);
       }
 
       if (typeof window !== "undefined" && window.location.search) {
@@ -1217,7 +1250,7 @@ export default function BookPage() {
     }
     setMapSelectionMode("none");
     setActiveSearchField(null);
-    setIsEditingRoute(false);
+    closeRouteEditor();
   };
 
   const handleCoordinatesChange = (c1?: [number, number] | null, c2?: [number, number] | null) => {
@@ -1255,6 +1288,7 @@ export default function BookPage() {
   const currentBreakdown = estimateBreakdown(vehicle, effectiveDistance);
 
   const handleConfirmRide = () => {
+    if (openingReview) return;
     if (!pickupLat || !pickupLng || !dropLat || !dropLng || !vehicle) return;
 
     const validity = getDistanceValidity();
@@ -1346,7 +1380,7 @@ export default function BookPage() {
       return;
     }
 
-    router.push("/checkout");
+    startReviewTransition(() => router.push("/checkout"));
   };
 
   /* ── SHARED FORM SECTIONS (REUSABLE ACROSS UNIFIED PANEL) ── */
@@ -1477,24 +1511,24 @@ export default function BookPage() {
             </button>
           ) : null}
           <motion.button
-            whileTap={{ scale: 0.95 }}
+            whileTap={prefersReducedMotion ? undefined : { scale: 0.95 }}
             onClick={locateCurrentLocation}
             disabled={locating}
             type="button" aria-label="Use current location"
             title="Use current location"
-            className="size-9 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] transition flex items-center justify-center flex-shrink-0 text-[var(--text-primary)]"
+            className="size-11 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] transition flex items-center justify-center flex-shrink-0 text-[var(--text-primary)]"
           >
             <LocateFixed size={13} className={`text-[var(--text-primary)] ${locating ? "animate-spin" : ""}`} />
           </motion.button>
           <motion.button
-            whileTap={{ scale: 0.95 }}
+            whileTap={prefersReducedMotion ? undefined : { scale: 0.95 }}
             onClick={() => {
               setActiveSearchField(null);
               setMapSelectionMode("pickup");
             }}
             type="button" aria-label="Choose pickup on map"
             title="Choose pickup on map"
-            className="size-9 rounded-[6px] border border-[var(--border-interactive)] bg-[var(--brand-primary)] text-[var(--on-primary)] hover:bg-[var(--brand-strong)] transition flex items-center justify-center flex-shrink-0"
+            className="size-11 rounded-[6px] border border-[var(--border-interactive)] bg-[var(--brand-primary)] text-[var(--on-primary)] hover:bg-[var(--brand-strong)] transition flex items-center justify-center flex-shrink-0"
           >
             <MapPin size={13} aria-hidden="true" />
           </motion.button>
@@ -1734,14 +1768,14 @@ export default function BookPage() {
             </button>
           ) : null}
           <motion.button
-            whileTap={{ scale: 0.95 }}
+            whileTap={prefersReducedMotion ? undefined : { scale: 0.95 }}
             onClick={() => {
               setActiveSearchField(null);
               setMapSelectionMode("drop");
             }}
             type="button" aria-label="Choose destination on map"
             title="Choose destination on map"
-            className="size-9 rounded-[6px] border border-[var(--accent-vermilion)] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] transition flex items-center justify-center flex-shrink-0"
+            className="size-11 rounded-[6px] border border-[var(--accent-vermilion)] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] transition flex items-center justify-center flex-shrink-0"
           >
             <MapPin size={13} className="text-[var(--accent-vermilion)] dark:text-[var(--accent-vermilion)]" />
           </motion.button>
@@ -2247,18 +2281,20 @@ export default function BookPage() {
       <div className="shrink-0 bg-[var(--surface-raised)] px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] md:px-4 xl:px-6">
         <button
           type="button"
-          disabled={!canContinue}
+          disabled={!canContinue || openingReview}
+          aria-busy={openingReview || undefined}
           onClick={handleConfirmRide}
           className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--action-bg)] px-3 py-2 text-sm font-semibold text-[var(--action-fg)] hover:brightness-95 disabled:cursor-not-allowed disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-secondary)]"
         >
-          <span>{!hasRoute ? "Choose a destination" : bookingMode === "schedule" ? "Review scheduled ride" : `Review ${selectedLabel}`}</span>
+          <span>{openingReview ? "Opening review…" : bookingMode === "schedule" ? "Review scheduled ride" : `Review ${selectedLabel}`}</span>
           {routeDistance !== -1 && distanceValidity.valid && (
             <span className="ml-1 whitespace-nowrap font-semibold tabular-nums">
               <span className="sr-only">Estimated fare </span>· ₹{currentBreakdown.totalFare.toLocaleString("en-IN")}
             </span>
           )}
         </button>
-        {hasRoute && !canContinue && (
+        <p className="sr-only" role="status">{openingReview ? "Opening ride review." : ""}</p>
+        {!canContinue && (
           <p role="status" className="mt-1.5 text-xs text-[var(--text-secondary)]">{blockReason}</p>
         )}
       </div>
@@ -2404,7 +2440,7 @@ export default function BookPage() {
               onConfirmPinSelection={handleConfirmPinSelection}
             />
           </div>
-        ) : !hasRoute ? (
+        ) : !hasRoute && !isEditingRoute ? (
           /* Mobile Search & Map when route is NOT set */
           <div className="relative w-full h-full flex flex-col">
             <div className="p-3.5 bg-[var(--surface-raised)] border-b border-[var(--border-default)] z-10 space-y-2.5">
@@ -2433,7 +2469,7 @@ export default function BookPage() {
               </div>
               <div className="pt-1">
 
-                <h1 className="text-[1.7rem] leading-tight font-semibold tracking-[-0.045em]">Where are you headed?</h1>
+                <h1 ref={routeStartTitleRef} tabIndex={-1} className="text-[1.7rem] leading-tight font-semibold tracking-[-0.045em]">Where are you headed?</h1>
               </div>
               <FlowSteps label="Booking progress" steps={bookingSteps} current={1} />
               <ActiveRideBanner variant="inline" onActiveRideFound={setActiveExistingRide} />
@@ -2525,19 +2561,23 @@ export default function BookPage() {
                     if (!gesture || !touch) return;
                     const delta = touch.clientY - gesture.y;
                     const velocity = delta / Math.max(1, Date.now() - gesture.time);
-                    if (delta < -35 || velocity < -0.35) setMobileSheetState((prev) => prev === "down" ? "half" : "up");
-                    else if (delta > 35 || velocity > 0.35) setMobileSheetState((prev) => prev === "up" ? "half" : "down");
+                    if (delta < -35 || (delta < -12 && velocity < -0.35)) changeMobileSheet(mobileSheetState === "down" ? "half" : "up");
+                    else if (delta > 35 || (delta > 12 && velocity > 0.35)) changeMobileSheet(mobileSheetState === "up" ? "half" : "down");
                   }}
                 >
                   <button
                     type="button"
                     aria-expanded={mobileSheetState !== "down"}
+                    aria-controls={sheetDetailsId}
                     ref={sheetControlRef}
                     aria-label={mobileSheetState === "down" ? "Show ride options" : "Show more map"}
-                    onClick={() => setMobileSheetState((prev) => prev === "down" ? "up" : "down")}
+                    onClick={() => changeMobileSheet(mobileSheetState === "down" ? "up" : "down")}
                     className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-[var(--surface-subtle)]"
                   >
-                    {mobileSheetState !== "down" ? <ChevronDown size={17} aria-hidden="true" /> : <ChevronUp size={17} aria-hidden="true" />}
+                    <span className="relative grid size-[17px] place-items-center" aria-hidden="true">
+                      <ChevronDown size={17} data-visible={mobileSheetState !== "down"} className="booking-sheet-glyph" />
+                      <ChevronUp size={17} data-visible={mobileSheetState === "down"} className="booking-sheet-glyph" />
+                    </span>
                   </button>
                   <div className="flex min-w-0 flex-1 items-center justify-center gap-1 text-xs font-medium">
                     <span className="truncate">{pickup.split(",")[0]}</span>
@@ -2549,8 +2589,17 @@ export default function BookPage() {
                     <>
                       <button
                         type="button"
+                        ref={editRouteButtonRef}
                         aria-expanded={isEditingRoute}
-                        onClick={() => setIsEditingRoute((value) => !value)}
+                        aria-controls={routeEditorId}
+                        onClick={() => {
+                          setActiveSearchField(null);
+                          if (isEditingRoute) closeRouteEditor();
+                          else {
+                            requestedEditorFocus.current = "editor";
+                            setIsEditingRoute(true);
+                          }
+                        }}
                         className="min-h-11 shrink-0 rounded-[8px] px-2 text-xs font-semibold underline underline-offset-4"
                       >
                         {isEditingRoute ? "Done" : "Edit route"}
@@ -2558,16 +2607,21 @@ export default function BookPage() {
                     </>
                   )}
                 </div>
-                {mobileSheetState !== "down" && (
-                  <>
-                    <div tabIndex={0} role="region" aria-label="Ride booking details" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2.5 [scroll-padding-block:0.75rem]">
-
-                      {isEditingRoute && <div className="mb-3 border-b border-[var(--border-default)] pb-3">{renderLocationInputs()}</div>}
-                      {renderRideSelection()}
-                    </div>
-                    {renderTripAction()}
-                  </>
-                )}
+                <div id={sheetDetailsId} ref={sheetDetailsRef}
+                  className={mobileSheetState === "down" ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
+                  <div tabIndex={0} role="region" aria-label="Ride booking details" className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 py-2.5 [scroll-padding-block:0.75rem]">
+                    <section id={routeEditorId} hidden={!isEditingRoute} className="mb-3 border-b border-[var(--border-default)] pb-3">
+                      {isEditingRoute && (
+                        <>
+                          <h2 ref={routeEditorTitleRef} tabIndex={-1} className="mb-2 text-sm font-semibold">Edit pickup and destination</h2>
+                          {renderLocationInputs()}
+                        </>
+                      )}
+                    </section>
+                    {hasRoute && <div hidden={isEditingRoute}>{renderRideSelection()}</div>}
+                  </div>
+                  {!isEditingRoute && renderTripAction()}
+                </div>
               </motion.div>
             </div>
           </div>

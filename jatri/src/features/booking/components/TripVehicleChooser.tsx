@@ -38,6 +38,7 @@ export default function TripVehicleChooser({
 }: TripVehicleChooserProps) {
   const groupId = useId();
   const [showAll, setShowAll] = useState(false);
+  const [confirmedChoice, setConfirmedChoice] = useState<VehicleType | null>(null);
   const options = mode === "passenger" ? PASSENGER_VEHICLES : LOGISTICS_VEHICLES;
   const featured = options.filter(({ id }) => (["scooty", "auto", "mini", "car"] as VehicleType[]).includes(id) && isAvailable(id));
   const initialOptions = options.filter(option => featured.includes(option) || option.id === selected ||
@@ -61,9 +62,10 @@ export default function TripVehicleChooser({
         </p>
       ) : (
         <>
-          <fieldset className="m-0 min-w-0 space-y-0.5 p-0">
+          <fieldset id={`${groupId}-options`} className="m-0 min-w-0 space-y-0.5 p-0">
             <legend className="sr-only">{title}</legend>
             {displayed.map((v) => {
+              const revealed = mode === "passenger" && showAll && !initialOptions.includes(v);
               const available = isAvailable(v.id);
               const checked = selected === v.id;
               const optionId = `${groupId}-${v.id}`;
@@ -91,7 +93,7 @@ export default function TripVehicleChooser({
                       : checked
                       ? "cursor-pointer bg-[var(--surface-subtle)] ring-1 ring-inset ring-[var(--border-interactive)]"
                       : "cursor-pointer hover:bg-[var(--surface-subtle)]"
-                  } has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-[var(--focus-ring)]`}
+                  } ${revealed ? "booking-option-reveal" : ""} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-[var(--focus-ring)]`}
                 >
                   <input
                     className="sr-only"
@@ -100,7 +102,10 @@ export default function TripVehicleChooser({
                     value={v.id}
                     checked={checked && available}
                     disabled={!available}
-                    onChange={() => onSelect(v.id)}
+                    onChange={() => {
+                      setConfirmedChoice(v.id);
+                      onSelect(v.id);
+                    }}
                     aria-labelledby={`${optionId}-name ${optionId}-fare`}
                     aria-describedby={`${optionId}-details`}
                     data-trip-vehicle={v.id}
@@ -150,7 +155,7 @@ export default function TripVehicleChooser({
                       {available ? price : "Unavailable"}
                     </span>
                     {checked && available && (
-                      <span aria-hidden="true" className="grid size-5 place-items-center rounded-full bg-[var(--accent-mint)] text-[#142238]">
+                      <span aria-hidden="true" className={`grid size-5 place-items-center rounded-full bg-[var(--accent-mint)] text-[#142238] ${confirmedChoice === v.id ? "booking-choice-confirm" : ""}`}>
                         <Check size={13} strokeWidth={3} />
                       </span>
                     )}
@@ -160,9 +165,9 @@ export default function TripVehicleChooser({
             })}
           </fieldset>
           {mode === "passenger" && options.length > initialOptions.length && (
-            <button type="button" aria-expanded={showAll} onClick={() => setShowAll(value => !value)}
+            <button type="button" aria-expanded={showAll} aria-controls={`${groupId}-options`} onClick={() => setShowAll(value => !value)}
               className="mt-1 flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-3 text-sm font-semibold hover:bg-[var(--surface-subtle)]">
-              {showAll ? "Fewer ride options" : "More ride options"} <ChevronDown size={16} aria-hidden="true" className={showAll ? "rotate-180" : ""} />
+              {showAll ? "Fewer ride options" : "More ride options"} <ChevronDown size={16} aria-hidden="true" className={`motion-safe:transition-transform motion-safe:duration-150 ${showAll ? "rotate-180" : ""}`} />
             </button>
           )}
           {mode === "passenger" && unavailable && isAvailable("car") && selected !== "car" && (

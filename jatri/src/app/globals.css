@@ -473,3 +473,36 @@ html { scroll-padding-block-start: 6.25rem; scroll-padding-block-end: calc(4.5re
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { scroll-margin-block: .5rem; }
 
 .jaatri-shell-header nav a { min-block-size: 2.25rem; min-inline-size: 1.5rem; display: inline-flex; align-items: center; }
+
+/* Booking feedback is decorative; action text and native states are instant. */
+.booking-sheet-glyph {
+  grid-area: 1 / 1;
+  opacity: 0;
+}
+.booking-sheet-glyph[data-visible="true"] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .booking-sheet-glyph {
+    filter: blur(2px);
+    transition: opacity 140ms ease-out, filter 140ms ease-out;
+  }
+  .booking-sheet-glyph[data-visible="true"] {
+    filter: blur(0);
+  }
+  .booking-choice-confirm {
+    animation: booking-choice-confirm 180ms ease-out;
+  }
+  .booking-option-reveal:not(:has(:focus-visible)) {
+    animation: booking-option-reveal 150ms ease-out;
+  }
+  @keyframes booking-choice-confirm {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.17); }
+  }
+  @keyframes booking-option-reveal {
+    from { clip-path: inset(0 0 18% 0 round 12px); opacity: .45; }
+    to { clip-path: inset(0 0 0 0 round 12px); opacity: 1; }
+  }
+}
