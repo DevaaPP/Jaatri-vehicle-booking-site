@@ -32,6 +32,7 @@ try {
     });
     const page = await context.newPage();
     await page.goto(origin + "/book?" + query);
+    await page.getByRole("button", { name: "Use current location", exact: true }).click();
     const pickup = page.getByRole("button", { name: /Adjust pickup location/ });
     const drop = page.getByRole("button", { name: /Adjust drop-off location/ });
     const blue = page.getByRole("img", { name: "Your location", exact: true });

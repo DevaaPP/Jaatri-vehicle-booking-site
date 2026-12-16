@@ -85,10 +85,10 @@
   border-radius: 12px;
   background: var(--surface-raised);
 }
-.bookingModes { display: flex; gap: 4px; border-bottom: 1px solid var(--border-subtle); margin-bottom: 8px; }
-.bookingModes button { display: flex; min-height: 44px; align-items: center; justify-content: center; gap: 7px; padding: 0 13px; font-weight: 660; font-size: 13px; color: var(--text-secondary); border-bottom: 2px solid transparent; border-radius: 4px 4px 0 0; cursor: pointer; }
-.bookingModes button[aria-pressed=true] { color: var(--text-primary); border-color: var(--brand-primary); }
-.bookingModes button:hover { background: var(--surface-subtle); color: var(--text-primary); }
+.bookingModes { display: flex; gap: 4px; margin-bottom: 8px; }
+.bookingModes button { position: relative; isolation: isolate; display: flex; min-height: 44px; align-items: center; justify-content: center; gap: 7px; padding: 0 13px; font-weight: 660; font-size: 13px; color: var(--text-secondary); border-radius: 999px; cursor: pointer; }
+.bookingModes button[aria-pressed=true] { color: var(--text-primary); }
+.bookingModes button:hover { color: var(--text-primary); text-decoration: underline; text-underline-offset: .23em; }
 .bookingFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 .field {
   position: relative;
@@ -260,7 +260,7 @@
 .heroArt figcaption { border-color: #526d84; }
 .heroArt figcaption small { color: #d2e1e5; }
 .artStamp { color: var(--midnight); background: var(--accent-mint); border-color: var(--accent-mint); }
-.bookingModes button[aria-pressed=true] { border-color: var(--accent-mint); text-decoration: underline; text-underline-offset: .23em; text-decoration-thickness: 1px; }
+.bookingModes button[aria-pressed=true] { text-decoration: underline; text-underline-offset: .23em; text-decoration-thickness: 1px; }
 .primaryButton { color: var(--action-fg); background: var(--action-bg); }
 .primaryButton:hover { color: #142238; background: #b7f8e1; }
 :global(.dark) .fieldIcon, :global(.dark) .originIcon { color: var(--accent-mint); }

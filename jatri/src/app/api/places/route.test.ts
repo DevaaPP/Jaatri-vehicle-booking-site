@@ -83,3 +83,71 @@ it("fails closed if the shared budget is unavailable in production", async () =>
   expect((await request({ input: "Silchar" })).status).toBe(503);
   expect(fetchMock).not.toHaveBeenCalled();
 });
+
+it("ranks exact and fuzzy autocomplete matches without an extra provider call", async () => {
+  const row = (name: string, lon: number) => ({ name, lon, lat: 26.08, country_code: "in" });
+  fetchMock.mockImplementation(async () => Response.json({ results: [
+    row("Regional Transport", 91.7), row("Guwahati Airport Terminal", 91.73), row("Guwahati Airport", 91.74),
+  ] }));
+  const result = await (await request({ input: "Guwahati Airport" })).json();
+  expect(result.predictions.map((candidate: { title: string }) => candidate.title)).toEqual([
+    "Guwahati Airport", "Guwahati Airport Terminal", "Regional Transport",
+  ]);
+  const typoResult = await (await request({ input: "Guwahait Airport" })).json();
+  expect(typoResult.predictions[0].title).toBe("Guwahati Airport");
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it("retries an empty typo once on the configured provider, sharing the corrected cache and preserving real pins", async () => {
+  const valid = { name: "Silchar Airport", country_code: "in", lat: 24.9129, lon: 92.9768 };
+  fetchMock.mockResolvedValueOnce(Response.json({ results: [] })).mockResolvedValueOnce(Response.json({ results: [
+    { ...valid, name: "Silchar" }, valid,
+  ] }));
+  const params = { input: "Silhcar Airport", lat: "24.845234", lng: "92.785634" };
+  const [first, second] = await Promise.all([request(params), request(params)]);
+  const result = await first.json();
+  expect(result).toEqual(await second.json());
+  expect(result.predictions).toHaveLength(1);
+  expect(result.predictions[0]).toMatchObject({ title: valid.name, lat: valid.lat, lng: valid.lon });
+  expect(first.headers.get("cache-control")).toBe("private, no-store");
+  expect(fetchMock.mock.calls.map(([url]) => [url.hostname, url.searchParams.get("text"), url.searchParams.get("bias")])).toEqual([
+    ["api.geoapify.com", "Silhcar Airport", "proximity:92.79,24.85"],
+    ["api.geoapify.com", "silchar Airport", "proximity:92.79,24.85"],
+  ]);
+  // Four increments = daily and burst accounting for each call.
+  expect(vi.mocked(redisIncr).mock.calls.slice(-4).map(([key]) => key.split(":")[2])).toEqual([
+    "requests", "second", "requests", "second",
+  ]);
+  const exact = await request({ ...params, input: "Silchar Airport" });
+  expect((await exact.json()).predictions[0].title).toBe(valid.name);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it("does not retry if the provider is unavailable or the shared quota blocks a correction", async () => {
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 429 })).mockResolvedValueOnce(Response.json({ results: [] }));
+  expect((await request({ input: "Kazirnaga jeep" })).status).toBe(503);
+  vi.mocked(redisIncr).mockResolvedValueOnce(2400).mockResolvedValueOnce(1).mockResolvedValueOnce(2401);
+  expect(await (await request({ input: "Kazirnaga jeep" })).json()).toEqual({ predictions: [], status: "OK" });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it("does not rewrite mixed Assamese text or autocomplete results when forward-geocoding", async () => {
+  fetchMock.mockResolvedValue(Response.json({ results: [] }));
+  await request({ input: "Guwahait ৰেলৱে" });
+  await request({ action: "geocode", input: "Jorhatt" });
+  expect(fetchMock.mock.calls.map(([url]) => [url.pathname, url.searchParams.get("text")])).toEqual([
+    ["/v1/geocode/autocomplete", "Guwahait ৰেলৱে"], ["/v1/geocode/search", "Jorhatt"],
+  ]);
+});
+
+it("keeps automatic address resolution in provider order and does not retry a typo", async () => {
+  const row = (name: string, lon: number) => ({ name, lon, lat: 26.08, country_code: "in" });
+  fetchMock.mockResolvedValueOnce(Response.json({ results: [
+    row("Dibrugarh Railway Station", 94.9), row("Dibrugarh", 94.95),
+  ] })).mockResolvedValueOnce(Response.json({ results: [] }));
+  const exact = await request({ input: "Dibrugarh", strict: "1" });
+  expect((await exact.json()).predictions[0].title).toBe("Dibrugarh Railway Station");
+  const typo = await request({ input: "Dibrugarhh", strict: "1" });
+  expect((await typo.json()).predictions).toEqual([]);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});

@@ -1,5 +1,7 @@
 "use client";
 
+import { GlidingSelection, SelectionPill } from "@/shared/components/GlidingSelection";
+
 
 
 import { useEffect, useState, useCallback, useRef } from "react";
@@ -484,6 +486,7 @@ export default function WalletPage() {
             </div>
 
             <div role="group" aria-label="Filter transactions" className="flex flex-wrap items-center gap-1 bg-white/80 dark:bg-[#263d54] border border-[var(--border-default)] p-1 rounded-[8px] self-start sm:self-auto">
+              <GlidingSelection>
               {[
                 { id: "all", label: t("common.all", "All") },
                 { id: "credit", label: t("wallet.added", "Added") },
@@ -494,15 +497,17 @@ export default function WalletPage() {
                   key={tab.id}
                   type="button" aria-pressed={activeFilter === tab.id}
                   onClick={() => setActiveFilter(tab.id as any)}
-                  className={`min-h-11 px-3 py-1.5 rounded-[6px] text-xs font-bold transition cursor-pointer ${
+                  className={`relative isolate min-h-11 px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
                     activeFilter === tab.id
-                      ? "bg-[#142238] dark:bg-[#365671] text-white shadow-xs"
+                      ? "text-white underline underline-offset-4"
                       : "text-[var(--text-secondary)] hover:text-[#142238] dark:hover:text-[#f3f8f6]"
                   }`}
                 >
+                  <SelectionPill active={activeFilter === tab.id} className="bg-[#142238] dark:bg-[#365671]" />
                   {tab.label}
                 </button>
               ))}
+              </GlidingSelection>
             </div>
           </div>
 

@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import Image from "next/image";
+import { GlidingSelection, SelectionPill } from "@/shared/components/GlidingSelection";
 import { VEHICLE_ART_SRC } from "@/lib/vehiclePhotos";
 import { Check, ChevronDown, Package, User } from "lucide-react";
 import { pricingVehicleForChoice } from "@/lib/farePolicy";
@@ -64,6 +65,7 @@ export default function TripVehicleChooser({
         <>
           <fieldset id={`${groupId}-options`} className="m-0 min-w-0 space-y-0.5 p-0">
             <legend className="sr-only">{title}</legend>
+            <GlidingSelection>
             {displayed.map((v) => {
               const revealed = mode === "passenger" && showAll && !initialOptions.includes(v);
               const available = isAvailable(v.id);
@@ -87,14 +89,15 @@ export default function TripVehicleChooser({
               return (
                 <label
                   key={v.id}
-                  className={`relative grid min-h-[88px] grid-cols-[clamp(3.1rem,15vw,4.45rem)_minmax(0,1fr)_auto] items-center gap-x-2 rounded-2xl px-2.5 py-2 [scroll-margin-block:0.5rem] sm:gap-x-3 sm:px-2.5 ${
+                  className={`relative isolate grid min-h-[88px] grid-cols-[clamp(3.1rem,15vw,4.45rem)_minmax(0,1fr)_auto] items-center gap-x-2 rounded-2xl px-2.5 py-2 [scroll-margin-block:0.5rem] sm:gap-x-3 sm:px-2.5 ${
                     !available
                       ? "opacity-80"
                       : checked
-                      ? "cursor-pointer bg-[var(--surface-subtle)] ring-1 ring-inset ring-[var(--border-interactive)]"
+                      ? "cursor-pointer"
                       : "cursor-pointer hover:bg-[var(--surface-subtle)]"
                   } ${revealed ? "booking-option-reveal" : ""} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-[var(--focus-ring)]`}
                 >
+                  <SelectionPill active={checked && available} className="bg-[var(--surface-subtle)] ring-1 ring-inset ring-[var(--border-interactive)]" />
                   <input
                     className="sr-only"
                     type="radio"
@@ -163,6 +166,7 @@ export default function TripVehicleChooser({
                 </label>
               );
             })}
+            </GlidingSelection>
           </fieldset>
           {mode === "passenger" && options.length > initialOptions.length && (
             <button type="button" aria-expanded={showAll} aria-controls={`${groupId}-options`} onClick={() => setShowAll(value => !value)}

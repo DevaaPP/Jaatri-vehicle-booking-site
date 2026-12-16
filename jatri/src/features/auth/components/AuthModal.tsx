@@ -2,7 +2,6 @@
 
 import { scheduleSignInPhonePrompt, consumeSignInPhonePrompt } from "@/lib/phoneVerificationPrompt";
 import axios from "axios";
-import { AnimatePresence, motion } from "framer-motion";
 import {
   Mail,
   Lock,
@@ -380,15 +379,12 @@ export default function AuthModal({ open, onClose }: Props) {
         </div>
       )}
 
-      <AnimatePresence mode="wait">
+      <>
         {/* ══ 1. PRIMARY: PHONE NUMBER LOGIN ══ */}
         {step === "phone" && (
-          <motion.div
+          <div
             key="phone"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="space-y-4"
+            className={`${styles.step} space-y-4`}
           >
             <div>
               <h3 className="text-lg font-bold text-[var(--text-primary)]">{t("auth.orPhone", "Enter your Mobile Number")}</h3>
@@ -430,7 +426,7 @@ export default function AuthModal({ open, onClose }: Props) {
                 >
                   {sendingPhoneOtp && selectedChannel === "whatsapp" ? (
                     <>
-                      <Loader2 size={15} className="animate-spin" />
+                      <Loader2 size={15} className="motion-safe:animate-spin" />
                       <span>Sending…</span>
                     </>
                   ) : (
@@ -449,7 +445,7 @@ export default function AuthModal({ open, onClose }: Props) {
                 >
                   {sendingPhoneOtp && selectedChannel === "sms" ? (
                     <>
-                      <Loader2 size={15} className="animate-spin" />
+                      <Loader2 size={15} className="motion-safe:animate-spin" />
                       <span>Sending…</span>
                     </>
                   ) : (
@@ -479,7 +475,7 @@ export default function AuthModal({ open, onClose }: Props) {
               className={`w-full ${styles.secondary}`}
             >
               {googleLoading ? (
-                <Loader2 className="animate-spin text-[var(--text-secondary)]" size={18} />
+                <Loader2 className="motion-safe:animate-spin text-[var(--text-secondary)]" size={18} />
               ) : (
                 <Image src="/google.webp" alt="" width={18} height={18} />
               )}
@@ -501,17 +497,14 @@ export default function AuthModal({ open, onClose }: Props) {
                 Login with Email & Password
               </button>
             </div>
-          </motion.div>
+          </div>
         )}
 
         {/* ══ 2. PHONE OTP ENTRY ══ */}
         {step === "phone_otp" && (
-          <motion.div
+          <div
             key="phone_otp"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            className="space-y-4"
+            className={`${styles.step} space-y-4`}
           >
             <div className="flex flex-wrap items-center justify-between gap-x-2">
               <button
@@ -578,7 +571,7 @@ export default function AuthModal({ open, onClose }: Props) {
             >
               {verifyingPhoneOtp ? (
                 <>
-                  <Loader2 size={16} className="animate-spin" />
+                  <Loader2 size={16} className="motion-safe:animate-spin" />
                   <span>Verifying…</span>
                 </>
               ) : (
@@ -617,17 +610,14 @@ export default function AuthModal({ open, onClose }: Props) {
                 </div>
               )}
             </div>
-          </motion.div>
+          </div>
         )}
 
         {/* ══ 3. EMAIL & PASSWORD LOGIN ══ */}
         {step === "email_login" && (
-          <motion.div
+          <div
             key="email_login"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            className="space-y-4"
+            className={`${styles.step} space-y-4`}
           >
             <div className="flex flex-wrap items-center justify-between gap-x-2">
               <button
@@ -701,17 +691,14 @@ export default function AuthModal({ open, onClose }: Props) {
                 Sign up with Email
               </button>
             </p>
-          </motion.div>
+          </div>
         )}
 
         {/* ══ 4. EMAIL SIGNUP ══ */}
         {step === "email_signup" && (
-          <motion.div
+          <div
             key="email_signup"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            className="space-y-4"
+            className={`${styles.step} space-y-4`}
           >
             <button
               onClick={() => setStep("email_login")}
@@ -778,17 +765,14 @@ export default function AuthModal({ open, onClose }: Props) {
                 Send Verification Code
               </button>
             </form>
-          </motion.div>
+          </div>
         )}
 
         {/* ══ 5. EMAIL OTP ══ */}
         {step === "email_otp" && (
-          <motion.div
+          <div
             key="email_otp"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            className="space-y-4"
+            className={`${styles.step} space-y-4`}
           >
             <div className="flex flex-wrap items-center justify-between gap-x-2">
               <button
@@ -883,9 +867,9 @@ export default function AuthModal({ open, onClose }: Props) {
                 </button>
               )}
             </div>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
+      </>
 
       {/* STATUTORY / DPDP ACT 2023 NOTICE */}
       <p className={styles.legal}>

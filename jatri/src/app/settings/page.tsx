@@ -1,5 +1,7 @@
 "use client";
 
+import { GlidingSwitch } from "@/shared/components/GlidingSelection";
+
 import { HomeIcon } from "@/shared/components/icons/AppIcons";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -990,20 +992,7 @@ function ToggleOption({
         <p className="text-xs font-bold text-[var(--text-primary)]">{title}</p>
         <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">{description}</p>
       </div>
-      <button
-        type="button"
-        onClick={onChange}
-        role="switch" aria-checked={checked} aria-label={title}
-        className={`w-11 h-6 rounded-full transition-colors relative shrink-0 p-0.5 cursor-pointer ${
-          checked ? "bg-[#213650]" : "bg-stone-300 dark:bg-zinc-700"
-        }`}
-      >
-        <span
-          className={`block w-5 h-5 rounded-full bg-white transition-transform ${
-            checked ? "translate-x-5" : "translate-x-0"
-          }`}
-        />
-      </button>
+      <GlidingSwitch checked={checked} onClick={onChange} aria-label={title} />
     </div>
   );
 }

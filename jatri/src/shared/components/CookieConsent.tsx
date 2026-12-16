@@ -120,15 +120,21 @@ export default function CookieConsent() {
             <Link href="/privacy" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-center text-sm underline underline-offset-2 md:hidden">Privacy policy</Link>
           </div>
         </div>
-        <div id={choices} hidden={!customize} className="mt-4 border-t border-[var(--border-default)] pt-3">
+        <div id={choices} hidden={!customize} className={`${styles.customize} mt-4 border-t border-[var(--border-default)] pt-3`}>
           <fieldset>
             <legend className="text-sm font-semibold">Optional cookies and storage</legend>
             <label className="flex min-h-11 items-center gap-3 text-sm">
-              <input type="checkbox" checked={analytics} onChange={(event) => setAnalytics(event.target.checked)} className="size-5 shrink-0" />
+              <span className={styles.toggle}>
+                <input type="checkbox" checked={analytics} onChange={(event) => setAnalytics(event.target.checked)} />
+                <span aria-hidden="true" className={styles.track} />
+              </span>
               Performance and telemetry
             </label>
             <label className="flex min-h-11 items-center gap-3 text-sm">
-              <input type="checkbox" checked={marketing} onChange={(event) => setMarketing(event.target.checked)} className="size-5 shrink-0" />
+              <span className={styles.toggle}>
+                <input type="checkbox" checked={marketing} onChange={(event) => setMarketing(event.target.checked)} />
+                <span aria-hidden="true" className={styles.track} />
+              </span>
               Personalization and saved places
             </label>
           </fieldset>

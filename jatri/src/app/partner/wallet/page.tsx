@@ -1,5 +1,7 @@
 "use client";
 
+import { GlidingSelection, SelectionPill } from "@/shared/components/GlidingSelection";
+
 
 
 import { PartnerPageTitle, PartnerWorkspaceNav, partnerAction, partnerSecondaryAction } from "@/features/partner/components/PartnerWorkspace";
@@ -515,7 +517,8 @@ export default function PartnerWalletPage() {
                 </p>
               </div>
 
-              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 rounded-lg border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-1">
+              <div role="group" aria-label="Filter ledger entries" className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 rounded-lg border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-1">
+                <GlidingSelection>
                 {(
                   [
                     { id: "all", label: "All" },
@@ -527,17 +530,19 @@ export default function PartnerWalletPage() {
                 ).map((tab) => (
                   <button
                     key={tab.id}
-                    aria-pressed={activeFilter === tab.id}
+                    type="button" aria-pressed={activeFilter === tab.id}
                     onClick={() => setActiveFilter(tab.id)}
-                    className={`min-h-11 px-3 rounded-[6px] text-xs font-bold transition cursor-pointer ${
+                    className={`relative isolate min-h-11 px-3 rounded-full text-xs font-bold transition cursor-pointer ${
                       activeFilter === tab.id
-                        ? "bg-[var(--midnight)] dark:bg-[#263b56] text-white "
+                        ?  "text-white underline underline-offset-4"
                         : "text-[var(--text-secondary)] hover:text-[var(--midnight)] dark:hover:text-[var(--ice)]"
                     }`}
                   >
+                    <SelectionPill active={activeFilter === tab.id} className="bg-[var(--midnight)] dark:bg-[#263b56]" />
                     {tab.label}
                   </button>
                 ))}
+                </GlidingSelection>
               </div>
             </div>
 

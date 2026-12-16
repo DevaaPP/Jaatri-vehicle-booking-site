@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { Check, ChevronDown, Globe, X } from "lucide-react";
 import { useTranslation, SUPPORTED_LANGUAGES } from "@/context/LanguageContext";
 import AccessibleDialog from "./AccessibleDialog";
+import { GlidingSelection, SelectionPill } from "./GlidingSelection";
 
 export default function LanguageSelector({
   variant = "pill", className = "",
@@ -17,13 +18,16 @@ export default function LanguageSelector({
     return (
       <div role="group" aria-label="Site language" className={`flex flex-wrap items-center gap-1 ${className}`}>
         <Globe size={14} aria-hidden="true" className="text-[#c4d7df]" />
+        <GlidingSelection>
         {SUPPORTED_LANGUAGES.map((item) => (
           <button key={item.code} type="button" aria-pressed={item.code === language} lang={item.code}
             onClick={() => setLanguage(item.code)}
-            className={`min-h-8 rounded-md border px-2 text-xs font-semibold text-[#e8f2ef] hover:bg-[#263d54] focus-visible:outline-white ${item.code === language ? "border-[#b3cbd1] bg-[#263d54]" : "border-transparent"}`}>
+            className="relative isolate min-h-11 min-w-11 rounded-full px-2 text-xs font-semibold text-[#e8f2ef] underline-offset-4 hover:underline focus-visible:outline-white aria-pressed:underline">
+            <SelectionPill active={item.code === language} className="bg-[#365671]" />
             {item.nativeName}
           </button>
         ))}
+        </GlidingSelection>
       </div>
     );
   }

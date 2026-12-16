@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+
+import { GlidingSwitch } from "@/shared/components/GlidingSelection";
 import { motion } from "framer-motion";
 import { Users, Share2, IndianRupee, UserPlus, Loader2 } from "lucide-react";
 
@@ -70,16 +72,7 @@ export default function GroupRideCard({
             <p className="text-xs text-[var(--text-secondary)] font-medium">Split ₹{effectiveFare} with friends</p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onToggle}
-          role="switch" aria-checked={isGroupRide} aria-label="Group ride"
-          className={`w-12 h-7 rounded-full transition-colors flex items-center p-1 ${
-            isGroupRide ? "bg-[#123D32] dark:bg-[#28664D] justify-end" : "bg-[#DED7CA] dark:bg-[#34443A] justify-start"
-          }`}
-        >
-          <div className="w-5 h-5 rounded-full bg-white shadow-md" />
-        </button>
+        <GlidingSwitch checked={isGroupRide} onClick={onToggle} aria-label="Group ride" />
       </div>
 
       {isGroupRide && (

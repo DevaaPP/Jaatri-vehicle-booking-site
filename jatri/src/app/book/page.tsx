@@ -13,7 +13,7 @@ import {
   ChevronDown, ChevronUp,
   Package, Sparkles, AlertTriangle, Loader2,
   AlertCircle,
-  ArrowDownUp, Settings, FileText, GripVertical,
+  ArrowDownUp, FileText, GripVertical,
   LogIn,
 } from "lucide-react";
 import Link from "next/link";
@@ -25,6 +25,7 @@ import { useSelector } from "react-redux";
 import { useSession } from "next-auth/react";
 import { RootState } from "@/redux/store";
 import useGetMe from "@/shared/hooks/useGetMe";
+import { findPickupLocation } from "@/features/booking/pickupGeolocation";
 import AuthModal from "@/features/auth/components/AuthModal";
 import { calculateFareBreakdown } from "@/lib/fareEngine";
 import { fareDistanceLimits, isFareDistanceEligible, pricingVehicleForChoice, type FareRateTable } from "@/lib/farePolicy";
@@ -33,6 +34,7 @@ import { validateServiceArea, getRecentDestinations, saveRecentDestination, Rece
 import { useTranslation } from "@/context/LanguageContext";
 import FamilyRiderSelector from "@/features/booking/components/FamilyRiderSelector";
 import StudentPassModal from "@/features/booking/components/StudentPassModal";
+import { GlidingSelection, SelectionPill } from "@/shared/components/GlidingSelection";
 import { FlowSteps, bookingSteps } from "@/shared/components/FlowSteps";
 import { OptionalDetails } from "@/shared/components/OptionalDetails";
 import ScheduleRidePicker from "@/features/booking/components/ScheduleRidePicker";
@@ -346,7 +348,17 @@ export default function BookPage() {
   const [locating,  setLocating]  = useState(false);
   const [userCoords, setUserCoords] = useState<[number, number] | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
-  const [showLocationSettingsGuide, setShowLocationSettingsGuide] = useState(false);
+  const pickupLocationRequest = useRef<AbortController | null>(null);
+  const [locationStatus, setLocationStatus] = useState("");
+  useEffect(() => () => pickupLocationRequest.current?.abort(), []);
+
+  const stopPickupLocation = () => {
+    pickupLocationRequest.current?.abort();
+    pickupLocationRequest.current = null;
+    setLocating(false);
+    setLocationError(null);
+    setLocationStatus("");
+  };
   const [recentDestinations, setRecentDestinations] = useState<RecentLocation[]>([]);
   const [vehicles,  setVehicles]  = useState<any[]>([]);
 
@@ -379,6 +391,7 @@ export default function BookPage() {
   }, [pickupLat, pickupLng]);
 
   const handleSelectSmartPickup = (spot: any) => {
+    stopPickupLocation();
     setPickupLat(spot.lat);
     setPickupLng(spot.lng);
     setPickup(`${spot.venueName} - ${spot.spotName}`);
@@ -411,6 +424,7 @@ export default function BookPage() {
   };
 
   const handleRemoveStop = (id: string) => {
+    cancelAddressSearch("stop-" + id);
     setStops(prev => prev.filter(s => s.id !== id));
   };
 
@@ -422,6 +436,7 @@ export default function BookPage() {
       })
     );
     if (!value || value.trim().length < 2) {
+      cancelAddressSearch("stop-" + id);
       setStops(prev => prev.map(s => (s.id === id ? { ...s, results: [] } : s)));
     } else {
       debouncedSearchAddress(
@@ -436,6 +451,7 @@ export default function BookPage() {
   };
 
   const selectStopPlace = async (stopId: string, p: Place) => {
+    cancelAddressSearch("stop-" + stopId);
     if (typeof p.lat === "number" && typeof p.lng === "number") {
       setStops(prev =>
         prev.map(s =>
@@ -509,6 +525,7 @@ export default function BookPage() {
     const [moved] = nextPoints.splice(fromIdx, 1);
     nextPoints.splice(toIdx, 0, moved);
 
+    stopPickupLocation();
     const newPickup = nextPoints[0];
     const newDrop = nextPoints[nextPoints.length - 1];
     const newStops = nextPoints.slice(1, nextPoints.length - 1);
@@ -547,6 +564,7 @@ export default function BookPage() {
   };
 
   const handleSwapLocations = () => {
+    stopPickupLocation();
     if (stops.length > 0) {
       const allAddresses = [pickup, ...stops.map((s) => s.address), drop].reverse();
       const allLats = [pickupLat, ...stops.map((s) => s.lat), dropLat].reverse();
@@ -686,7 +704,24 @@ export default function BookPage() {
   );
 
   /* ── AUTOCOMPLETE SEARCH WITH 260ms DEBOUNCE & LIVE LOADING STATE ── */
-  const searchDebounceRef = useRef<Record<string, NodeJS.Timeout>>({});
+  const searchDebounceRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const addressRequests = useRef<Partial<Record<string, AbortController>>>({});
+  useEffect(() => {
+    const timers = searchDebounceRef.current;
+    const requests = addressRequests.current;
+    return () => {
+      Object.values(timers).forEach(clearTimeout);
+      Object.values(requests).forEach((request) => request?.abort());
+    };
+  }, []);
+
+  const cancelAddressSearch = (key: string) => {
+    clearTimeout(searchDebounceRef.current[key]);
+    addressRequests.current[key]?.abort();
+    delete addressRequests.current[key];
+    if (key === "pickup") setIsSearchingPickup(false);
+    else if (key === "drop") setIsSearchingDrop(false);
+  };
 
   const debouncedSearchAddress = (
     key: string,
@@ -694,29 +729,26 @@ export default function BookPage() {
     setResults: (r: Place[]) => void,
     restrict?: string | null
   ) => {
-    if (searchDebounceRef.current[key]) {
-      clearTimeout(searchDebounceRef.current[key]);
-    }
-    if (!q || q.trim().length < 2) {
-      setResults([]);
-      if (key === "pickup") setIsSearchingPickup(false);
-      else setIsSearchingDrop(false);
-      return;
-    }
+    cancelAddressSearch(key);
+    setResults([]);
+    if (q.trim().length < 2) return;
+    const request = new AbortController();
+    addressRequests.current[key] = request;
     if (key === "pickup") setIsSearchingPickup(true);
-    else setIsSearchingDrop(true);
+    else if (key === "drop") setIsSearchingDrop(true);
 
     searchDebounceRef.current[key] = setTimeout(async () => {
       try {
-        await searchAddress(q, setResults, restrict);
+        await searchAddress(q, (results) => {
+          if (!request.signal.aborted && addressRequests.current[key] === request) setResults(results);
+        }, restrict, request.signal);
       } finally {
-        if (key === "pickup") setIsSearchingPickup(false);
-        else setIsSearchingDrop(false);
+        if (addressRequests.current[key] === request) cancelAddressSearch(key);
       }
     }, 260);
   };
 
-  const searchAddress = async (q: string, setResults: (r: Place[]) => void, restrict?: string | null) => {
+  const searchAddress = async (q: string, setResults: (r: Place[]) => void, restrict?: string | null, signal?: AbortSignal) => {
     if (!q || q.trim().length < 2) { setResults([]); return; }
     try {
       const countryFilter = restrict || pickupCountry || "in";
@@ -727,7 +759,7 @@ export default function BookPage() {
         url += `&lat=${pickupLat}&lng=${pickupLng}`;
       }
       
-      const res = await fetch(url);
+      const res = await fetch(url, { signal });
       const data = await res.json();
       
       if (data.status === "OK" && Array.isArray(data.predictions)) {
@@ -750,13 +782,15 @@ export default function BookPage() {
       } else {
         setResults([]);
       }
-    } catch (err) {
-      console.error("Autocomplete error:", err);
+    } catch {
+      if (signal?.aborted) return;
       setResults([]);
     }
   };
 
   const selectPlace = async (p: Place, isPickup: boolean) => {
+    if (isPickup) stopPickupLocation();
+    cancelAddressSearch(isPickup ? "pickup" : "drop");
     let lat = p.lat;
     let lng = p.lng;
     let formattedAddress = p.subtitle ? `${p.title || p.name}, ${p.subtitle}` : (p.title || p.name);
@@ -859,105 +893,93 @@ export default function BookPage() {
     closeRouteEditor();
   };
 
-  const handleGeolocationSuccess = async (coords: GeolocationCoordinates) => {
-    const lat = coords.latitude;
-    const lng = coords.longitude;
-
-    setLocationError(null);
-    setUserCoords([lat, lng]);
-    setPickupLat(lat);
-    setPickupLng(lng);
-    setPickupResults([]);
-
-    try {
-      const res = await fetch(`/api/places?action=geocode&lat=${lat}&lng=${lng}`);
-      const data = await res.json();
-      if (data?.results?.length) {
-        const first = data.results[0];
-        const addr = first.formatted_address || `Current Location (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
-        let countryCode = "in";
-        if (first.address_components) {
-          const countryComp = first.address_components.find((c: any) => c.types.includes("country"));
-          if (countryComp) {
-            countryCode = String(countryComp.short_name || "in").toLowerCase();
-          }
-        }
-        const structuredDetails = {
-          name: first.name || addr.split(",")[0] || "Current Location",
-          formattedAddress: addr,
-          locality: first.locality || "",
-          city: first.city || "",
-          state: first.state || "",
-          postalCode: first.postalCode || "",
-          countrycode: countryCode,
-          coordinates: [lat, lng] as [number, number],
-        };
-        setPickup(addr);
-        setPickupCountry(countryCode);
-        setPickupDetails(structuredDetails);
-      } else {
-        const fallbackAddr = `Current Location (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
-        setPickup(fallbackAddr);
-        setPickupCountry("in");
-        setPickupDetails({
-          name: "Current Location",
-          formattedAddress: fallbackAddr,
-          coordinates: [lat, lng],
-        });
-      }
-    } catch (err) {
-      console.error("Failed to reverse geocode current location:", err);
-      const fallbackAddr = `Current Location (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
-      setPickup(fallbackAddr);
-      setPickupDetails({
-        name: "Current Location",
-        formattedAddress: fallbackAddr,
-        coordinates: [lat, lng],
-      });
-    } finally {
-      setLocating(false);
-    }
-  };
-
-  const handleGeolocationError = (err: GeolocationPositionError) => {
-    let msg = "Could not retrieve current location. Please select manually.";
-    if (err.code === 1) {
-      msg = "Location permission denied. Please allow location access or pick on map.";
-    } else if (err.code === 2) {
-      msg = "GPS signal unavailable. Please ensure location services are enabled.";
-    } else if (err.code === 3) {
-      msg = "Location request timed out. Please try again or search manually.";
-    }
-    setLocationError(msg);
-    setLocating(false);
-  };
-
-  const locateCurrentLocation = () => {
+  const locateCurrentLocation = async () => {
+    if (pickupLocationRequest.current && !pickupLocationRequest.current.signal.aborted && locating) return;
+    stopPickupLocation();
+    cancelAddressSearch("pickup");
     if (!navigator.geolocation) {
-      setLocationError("Geolocation is not supported by your browser.");
+      setLocationError("Location isn’t supported here. Search for an address or pick on the map.");
       return;
     }
-    setLocationError(null);
+    const request = new AbortController();
+    pickupLocationRequest.current = request;
     setLocating(true);
+    setLocationStatus("Finding your location…");
+    setActiveSearchField(null);
+    const result = await findPickupLocation(navigator.geolocation, request.signal);
+    if (request.signal.aborted || pickupLocationRequest.current !== request) return;
 
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => handleGeolocationSuccess(coords),
-      (err) => {
-        console.warn("High accuracy geolocation failed, attempting standard accuracy:", err);
-        navigator.geolocation.getCurrentPosition(
-          ({ coords }) => handleGeolocationSuccess(coords),
-          (err2) => {
-            console.error("Standard geolocation failed:", err2);
-            handleGeolocationError(err2);
-          },
-          { enableHighAccuracy: false, timeout: 10000, maximumAge: 30000 }
-        );
-      },
-      { enableHighAccuracy: true, timeout: 5000, maximumAge: 10000 }
-    );
+    setLocating(false);
+    if (result.kind !== "accurate") {
+      pickupLocationRequest.current = null;
+      setLocationStatus("");
+      if (result.kind !== "cancelled") {
+        setLocationError(result.kind === "denied"
+          ? "Location access is off. Allow it in site settings, or search or pin your pickup."
+          : result.kind === "approximate"
+            ? "Your location is too approximate for pickup. Search or pin the exact spot."
+            : "Couldn’t find your location. Try again, search, or pin your pickup.");
+      }
+      return;
+    }
+
+    const { latitude: lat, longitude: lng } = result.position.coords;
+    const fallback = "Current location";
+    const coordinates: [number, number] = [lat, lng];
+    setUserCoords(coordinates);
+    setPickupLat(lat);
+    setPickupLng(lng);
+    setPickup(fallback);
+    setPickupCountry("in");
+    setPickupDetails({ name: fallback, formattedAddress: fallback, coordinates });
+    setSelectedSmartPickup(null);
+    setPickupResults([]);
+    setLocationStatus("Pickup set. Check the pin on the map.");
+
+    // The pin is usable now. Address lookup only improves its label.
+    const addressRequest = new AbortController();
+    const cancelAddress = () => addressRequest.abort();
+    request.signal.addEventListener("abort", cancelAddress, { once: true });
+    const addressDeadline = setTimeout(cancelAddress, 3000);
+    try {
+      const res = await fetch(`/api/places?action=geocode&lat=${lat}&lng=${lng}`, { signal: addressRequest.signal });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (addressRequest.signal.aborted || pickupLocationRequest.current !== request) return;
+      const first = data?.results?.[0];
+      if (!first?.formatted_address) return;
+      const addr: string = first.formatted_address;
+      const countryComponent = first.address_components?.find((c: { types: string[] }) => c.types.includes("country"));
+      const countrycode = String(countryComponent?.short_name || "in").toLowerCase();
+      setPickup(addr);
+      setPickupCountry(countrycode);
+      setPickupDetails({
+        name: first.name || addr.split(",")[0],
+        formattedAddress: addr,
+        locality: first.locality || "",
+        city: first.city || "",
+        state: first.state || "",
+        postalCode: first.postalCode || "",
+        countrycode,
+        coordinates,
+      });
+    } catch {
+      // Keep the confirmed pin when an address is unavailable.
+    } finally {
+      clearTimeout(addressDeadline);
+      request.signal.removeEventListener("abort", cancelAddress);
+      if (pickupLocationRequest.current === request) pickupLocationRequest.current = null;
+    }
+  };
+
+  const openMapSelection = (mode: "none" | "pickup" | "drop") => {
+    if (mode === "pickup") stopPickupLocation();
+    if (mode !== "none") cancelAddressSearch(mode);
+    setMapSelectionMode(mode);
   };
 
   const resetAllTripData = () => {
+    stopPickupLocation();
     if (typeof window !== "undefined") {
       try {
         sessionStorage.removeItem("ridenow_booking_draft");
@@ -976,13 +998,12 @@ export default function BookPage() {
     setDriverPreference("any");
     setSmartMatchResult(null);
     setSelectionToast(null);
-    locateCurrentLocation();
   };
 
   /* ── HELPER: GEOCODE TEXT ADDRESS TO COORDINATES ── */
   const geocodeAddressText = async (addressText: string) => {
     try {
-      const res = await fetch(`/api/places?action=autocomplete&input=${encodeURIComponent(addressText)}&country=in`);
+      const res = await fetch(`/api/places?action=autocomplete&input=${encodeURIComponent(addressText)}&country=in&strict=1`);
       const data = await res.json();
       if (data?.predictions && data.predictions.length > 0) {
         const first = data.predictions[0];
@@ -1130,24 +1151,14 @@ export default function BookPage() {
         }
       }
 
-      // 3. Complete route based on what was provided:
-      if (!p && d) {
-        // Drop was provided but no pickup -> auto-complete pickup with user's current GPS location
-        locateCurrentLocation();
-      } else if (!p && !d) {
-        // Neither was provided -> locate user GPS
-        locateCurrentLocation();
-      } else if (p && !d) {
-        // Pickup provided but no drop -> prompt drop input
-        setActiveSearchField("drop");
-      }
+      // Ask for device location only when the rider taps the pickup shortcut.
+      if (p && !d) setActiveSearchField("drop");
 
       if (typeof window !== "undefined" && window.location.search) {
         window.history.replaceState({}, "", "/book");
       }
     } catch (e) {
       console.warn("Failed to restore booking draft from storage:", e);
-      locateCurrentLocation();
     }
   }, []);
 
@@ -1238,6 +1249,7 @@ export default function BookPage() {
       coordinates: coords,
     };
     if (mode === "pickup") {
+      stopPickupLocation();
       setPickup(address);
       setPickupLat(coords[0]);
       setPickupLng(coords[1]);
@@ -1288,6 +1300,7 @@ export default function BookPage() {
   const currentBreakdown = estimateBreakdown(vehicle, effectiveDistance);
 
   const handleConfirmRide = () => {
+    stopPickupLocation();
     if (openingReview) return;
     if (!pickupLat || !pickupLng || !dropLat || !dropLng || !vehicle) return;
 
@@ -1384,75 +1397,13 @@ export default function BookPage() {
   };
 
   /* ── SHARED FORM SECTIONS (REUSABLE ACROSS UNIFIED PANEL) ── */
+  const hasConfirmedPickup = Boolean(pickup && pickupLat !== null && pickupLng !== null);
   const renderLocationInputs = () => (
     <div className="space-y-2.5 relative z-40">
-      {locationError && (
-        <div className="p-3.5 bg-[var(--surface-raised)] border border-amber-300 dark:border-amber-700/50 text-[var(--text-primary)] rounded-[10px] text-xs space-y-2.5 shadow-xs">
-          <div className="flex items-start justify-between gap-2.5">
-            <div className="flex items-start gap-2.5 min-w-0">
-              <div className="w-7 h-7 rounded-[8px] bg-amber-500/20 border border-amber-500/40 text-[var(--accent-gold)] flex items-center justify-center flex-shrink-0 mt-0.5">
-                <LocateFixed size={13} />
-              </div>
-              <div className="min-w-0">
-                <p className="font-bold text-[11px] uppercase tracking-wider text-[var(--text-primary)]">Location Access Needed</p>
-                <p className="text-[11px] text-[var(--text-secondary)] leading-snug mt-0.5">
-                  Allow location access to auto-detect your pickup point, or update your browser site settings.
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setLocationError(null);
-                setShowLocationSettingsGuide(false);
-              }}
-              aria-label="Dismiss location guidance"
-              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] dark:hover:text-white transition cursor-pointer flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-            >
-              <X size={14} />
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[var(--border-default)]">
-            <button
-              type="button"
-              onClick={locateCurrentLocation}
-              disabled={locating}
-              className="min-h-[44px] px-3 py-2 rounded-[8px] bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] text-[var(--on-primary)] text-[11px] font-bold uppercase tracking-wider transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2"
-            >
-              <LocateFixed size={11} className={locating ? "animate-spin" : ""} />
-              <span>{locating ? "Detecting..." : "Ask Permission Again"}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowLocationSettingsGuide(true)}
-              className="min-h-[44px] px-3 py-2 rounded-[8px] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] text-[var(--text-primary)] border border-[var(--border-default)] text-[11px] font-bold uppercase tracking-wider transition flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2"
-            >
-              <Settings size={11} className="text-[var(--text-secondary)]" />
-              <span>Site Settings Guide</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setLocationError(null);
-                setActiveSearchField(null);
-                setMapSelectionMode("pickup");
-              }}
-              className="min-h-[44px] px-3 py-2 rounded-[8px] bg-transparent hover:bg-[var(--surface-subtle)] text-[var(--text-primary)] border border-[var(--border-interactive)] text-[11px] font-bold uppercase tracking-wider transition flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2"
-            >
-              <MapPin size={11} />
-              <span>Set on Map</span>
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Pickup Row */}
       <div className="relative">
-        <div className="flex items-center gap-2.5 bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[8px] px-3.5 py-2 min-h-[46px] focus-within:border-[var(--border-interactive)] dark:focus-within:border-[var(--border-interactive)] focus-within:ring-2 focus-within:ring-[var(--focus-ring)]/10 transition-all shadow-xs">
-          <div className="w-2.5 h-2.5 rounded-full bg-[var(--brand-primary)] flex-shrink-0" />
+        <div className="flex items-center gap-2.5 bg-[var(--surface-subtle)] border border-transparent rounded-xl px-3 min-h-12 focus-within:border-[var(--border-interactive)] dark:focus-within:border-[var(--border-interactive)] focus-within:ring-2 focus-within:ring-[var(--focus-ring)]/10 transition-all shadow-xs">
+          <div className="w-2.5 h-2.5 rounded-full bg-[var(--action-bg)] flex-shrink-0" />
           
           {/* Reorder controls for Pickup (only when intermediate stops exist) */}
           {stops.length > 0 && (
@@ -1475,12 +1426,15 @@ export default function BookPage() {
             value={pickup}
             onFocus={() => setActiveSearchField("pickup")}
             onChange={(e) => {
+              stopPickupLocation();
+              setPickupDetails(null);
               setPickup(e.target.value);
               setPickupLat(null);
               setPickupLng(null);
               debouncedSearchAddress("pickup", e.target.value, setPickupResults, pickupCountry || "in");
             }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === "Escape" && activeSearchField === "pickup") {
                 e.preventDefault();
                 setActiveSearchField(null);
@@ -1494,11 +1448,14 @@ export default function BookPage() {
             className="flex-1 min-w-0 bg-transparent text-sm sm:text-[15px] font-bold text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] truncate tracking-tight"
           />
           {isSearchingPickup ? (
-            <Loader2 size={13} className="animate-spin text-[var(--text-secondary)] flex-shrink-0" />
+            <Loader2 size={13} className="motion-safe:animate-spin text-[var(--text-secondary)] flex-shrink-0" />
           ) : pickup ? (
             <button
               type="button"
               onClick={() => {
+                stopPickupLocation();
+                cancelAddressSearch("pickup");
+                setPickupDetails(null);
                 setPickup("");
                 setPickupLat(null);
                 setPickupLng(null);
@@ -1510,29 +1467,32 @@ export default function BookPage() {
               <X size={14} />
             </button>
           ) : null}
-          <motion.button
-            whileTap={prefersReducedMotion ? undefined : { scale: 0.95 }}
-            onClick={locateCurrentLocation}
-            disabled={locating}
-            type="button" aria-label="Use current location"
-            title="Use current location"
-            className="size-11 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] transition flex items-center justify-center flex-shrink-0 text-[var(--text-primary)]"
-          >
-            <LocateFixed size={13} className={`text-[var(--text-primary)] ${locating ? "animate-spin" : ""}`} />
-          </motion.button>
-          <motion.button
-            whileTap={prefersReducedMotion ? undefined : { scale: 0.95 }}
-            onClick={() => {
-              setActiveSearchField(null);
-              setMapSelectionMode("pickup");
-            }}
-            type="button" aria-label="Choose pickup on map"
-            title="Choose pickup on map"
-            className="size-11 rounded-[6px] border border-[var(--border-interactive)] bg-[var(--brand-primary)] text-[var(--on-primary)] hover:bg-[var(--brand-strong)] transition flex items-center justify-center flex-shrink-0"
-          >
-            <MapPin size={13} aria-hidden="true" />
-          </motion.button>
         </div>
+
+        <div className="flex flex-wrap items-center gap-x-1">
+          <button
+            type="button"
+            onClick={locateCurrentLocation}
+            aria-disabled={locating || undefined}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          >
+            {locating
+              ? <Loader2 size={16} aria-hidden="true" className="motion-safe:animate-spin" />
+              : <LocateFixed size={16} aria-hidden="true" />}
+            Use current location
+          </button>
+          <button
+            type="button"
+            onClick={() => { setActiveSearchField(null); openMapSelection("pickup"); }}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          >
+            <MapPin size={16} aria-hidden="true" />
+            Pin pickup
+          </button>
+        </div>
+        <p role="status" aria-atomic="true" className={locationStatus || locationError ? "px-2.5 pb-1 text-xs leading-relaxed text-[var(--text-secondary)]" : "sr-only"}>
+          {locationError || locationStatus}
+        </p>
 
         <p className="sr-only" role="status" aria-atomic="true">
           {activeSearchField === "pickup" && (isSearchingPickup ? "Searching for locations…" :
@@ -1545,64 +1505,16 @@ export default function BookPage() {
               initial={false}
               className="relative md:absolute md:left-0 md:right-0 md:top-full mt-2 bg-white dark:bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[14px] shadow-2xl max-h-[min(16rem,32dvh)] overflow-y-auto z-50 divide-y md:max-h-72 divide-[var(--border-default)]/60 dark:divide-[var(--border-default)]/50 ring-1 ring-black/5"
             >
-              {/* Option to set location on interactive map */}
-              <button
-                type="button"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  setActiveSearchField(null);
-                  setMapSelectionMode("pickup");
-                }}
-                className="flex items-center gap-3 w-full px-4 py-2.5 text-left bg-emerald-50/70 dark:bg-[var(--surface-subtle)] hover:bg-emerald-100/70 dark:hover:bg-[var(--brand-strong)]/50 text-emerald-950 dark:text-[var(--text-primary)] transition"
-              >
-                <div className="w-8 h-8 rounded-full bg-[var(--brand-primary)] text-[var(--on-primary)] flex items-center justify-center flex-shrink-0">
-                  <MapPin size={14} />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-black text-emerald-900 dark:text-[var(--text-primary)] leading-none">Set pickup point on map</p>
-                  <p className="text-[10px] text-emerald-700 dark:text-[var(--text-secondary)] font-semibold mt-0.5">Move map to pinpoint exact location</p>
-                </div>
-                <span className="text-[10px] font-black uppercase text-emerald-700 dark:text-[var(--text-primary)] bg-white dark:bg-[var(--surface-subtle)] px-2 py-0.5 rounded-full border border-emerald-200 dark:border-[var(--border-interactive)] flex-shrink-0">
-                  Pinpoint
-                </span>
-              </button>
-
-              {/* Use current GPS location */}
-              <button
-                type="button"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  setActiveSearchField(null);
-                  locateCurrentLocation();
-                }}
-                className="flex items-center gap-3 w-full px-4 py-2.5 text-left hover:bg-[var(--surface-subtle)] transition"
-              >
-                <div className="w-8 h-8 rounded-full bg-[var(--surface-subtle)] text-[var(--text-primary)] flex items-center justify-center flex-shrink-0 border border-[var(--border-default)]">
-                  <LocateFixed size={14} />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-bold text-[var(--text-primary)] leading-none">Current Location (GPS)</p>
-                  <p className="text-[10px] text-[var(--text-secondary)] font-medium mt-0.5">Use device geolocation</p>
-                </div>
-              </button>
-
               {/* Live search loading feedback */}
               {isSearchingPickup && (
                 <div className="flex items-center gap-2.5 px-4 py-3 text-[var(--text-secondary)]">
-                  <Loader2 size={14} className="animate-spin text-[var(--text-primary)] shrink-0" />
+                  <Loader2 size={14} className="motion-safe:animate-spin text-[var(--text-primary)] shrink-0" />
                   <span className="text-xs font-semibold">Searching nearby places...</span>
                 </div>
               )}
 
               {/* Suggestions List */}
               {pickupResults.map((p) => {
-                const distToPoint =
-                  typeof p.distanceKm === "number"
-                    ? p.distanceKm
-                    : (typeof p.lat === "number" && typeof p.lng === "number" && dropLat && dropLng
-                        ? getHaversineDistance(dropLat, dropLng, p.lat, p.lng)
-                        : null);
-
                 return (
                   <button
                     key={p.id}
@@ -1627,11 +1539,7 @@ export default function BookPage() {
                       )}
                     </div>
 
-                    {distToPoint !== null && (
-                      <span className="text-[10px] font-bold text-[var(--text-secondary)] bg-[var(--surface-subtle)] border border-[var(--border-default)] px-2 py-0.5 rounded-full flex-shrink-0">
-                        {typeof distToPoint === "number" ? distToPoint.toFixed(1) : distToPoint} km
-                      </span>
-                    )}
+
                     <ChevronRight size={13} className="text-[var(--text-secondary)]/50 dark:text-[var(--border-default)] group-hover:text-[var(--text-primary)] dark:group-hover:text-[var(--text-primary)] transition-colors flex-shrink-0" />
                   </button>
                 );
@@ -1641,14 +1549,14 @@ export default function BookPage() {
               {/* No results fallback */}
               {!isSearchingPickup && pickup.trim().length >= 2 && pickupResults.length === 0 && (
                 <div className="px-4 py-4 text-center space-y-2">
-                  <p className="text-xs font-bold text-[var(--text-secondary)]">No exact places found for &quot;{pickup}&quot;</p>
+                  <p className="text-xs font-bold text-[var(--text-secondary)]">No places found for &quot;{pickup}&quot;</p>
                   <p className="text-[11px] text-[var(--text-secondary)]/80 dark:text-[var(--text-secondary)]">Can&apos;t find your place? Move the pin to pick on the interactive map.</p>
                   <button
                     type="button"
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => {
                       setActiveSearchField(null);
-                      setMapSelectionMode("pickup");
+                      openMapSelection("pickup");
                     }}
                     className="min-h-11 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[8px] bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] text-[var(--on-primary)] text-xs font-bold transition"
                   >
@@ -1677,38 +1585,9 @@ export default function BookPage() {
         />
       )}
 
-      {/* Unified Route Actions Row: Add Stop + Swap */}
-      <div className="flex items-center justify-between px-0.5 py-1 relative z-20">
-        {stops.length < 2 ? (
-          <button
-            type="button"
-            onClick={handleAddStop}
-            className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-[6px] border border-dashed border-[var(--border-default)] hover:border-[var(--border-interactive)] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] text-[var(--text-primary)] text-[11px] font-bold tracking-tight transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-          >
-            <Plus size={12} className="text-[var(--text-primary)]" />
-            <span>Add stop (max 2)</span>
-          </button>
-        ) : (
-          <span className="text-[10px] font-semibold text-[var(--text-secondary)]">Max 2 stops</span>
-        )}
-
-        <div className="h-[1px] bg-[var(--border-default)] flex-1 mx-3" />
-
-        <button
-          type="button"
-          onClick={handleSwapLocations}
-          title="Swap pickup and destination"
-          aria-label="Swap pickup and destination"
-          className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] text-[var(--text-primary)] text-[11px] font-bold uppercase tracking-wider transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-        >
-          <ArrowDownUp size={11} className="text-[var(--text-primary)]" />
-          <span>Swap</span>
-        </button>
-      </div>
-
       {/* Destination Row */}
       <div className="relative">
-        <div className="flex items-center gap-2.5 bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[8px] px-3.5 py-2 min-h-[46px] focus-within:border-[var(--accent-vermilion)] dark:focus-within:border-[var(--accent-vermilion)] focus-within:ring-2 focus-within:ring-[#E34222]/10 transition-all shadow-xs">
+        <div className="flex items-center gap-2.5 bg-[var(--surface-subtle)] border border-transparent rounded-xl px-3 min-h-12 focus-within:border-[var(--accent-vermilion)] dark:focus-within:border-[var(--accent-vermilion)] focus-within:ring-2 focus-within:ring-[#E34222]/10 transition-all shadow-xs">
           <div className="w-2.5 h-2.5 rounded-full bg-[var(--accent-vermilion)] flex-shrink-0" />
 
           {/* Reorder controls for Drop (only when intermediate stops exist) */}
@@ -1738,6 +1617,7 @@ export default function BookPage() {
               debouncedSearchAddress("drop", e.target.value, setDropResults, pickupCountry || "in");
             }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === "Escape" && activeSearchField === "drop") {
                 e.preventDefault();
                 setActiveSearchField(null);
@@ -1751,11 +1631,13 @@ export default function BookPage() {
             className="flex-1 min-w-0 bg-transparent text-sm sm:text-[15px] font-bold text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] truncate tracking-tight"
           />
           {isSearchingDrop ? (
-            <Loader2 size={13} className="animate-spin text-[var(--text-secondary)] flex-shrink-0" />
+            <Loader2 size={13} className="motion-safe:animate-spin text-[var(--text-secondary)] flex-shrink-0" />
           ) : drop ? (
             <button
               type="button"
               onClick={() => {
+                cancelAddressSearch("drop");
+                setDropDetails(null);
                 setDrop("");
                 setDropLat(null);
                 setDropLng(null);
@@ -1775,7 +1657,7 @@ export default function BookPage() {
             }}
             type="button" aria-label="Choose destination on map"
             title="Choose destination on map"
-            className="size-11 rounded-[6px] border border-[var(--accent-vermilion)] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] transition flex items-center justify-center flex-shrink-0"
+            className="size-11 rounded-lg hover:bg-[var(--surface-raised)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] transition flex items-center justify-center flex-shrink-0"
           >
             <MapPin size={13} className="text-[var(--accent-vermilion)] dark:text-[var(--accent-vermilion)]" />
           </motion.button>
@@ -1792,32 +1674,10 @@ export default function BookPage() {
               initial={false}
               className="relative md:absolute md:left-0 md:right-0 md:top-full mt-2 bg-white dark:bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[14px] shadow-2xl max-h-[min(16rem,32dvh)] overflow-y-auto z-50 divide-y md:max-h-72 divide-[var(--border-default)]/60 dark:divide-[var(--border-default)]/50 ring-1 ring-black/5"
             >
-              {/* Option to set location on interactive map */}
-              <button
-                type="button"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  setActiveSearchField(null);
-                  setMapSelectionMode("drop");
-                }}
-                className="flex items-center gap-3 w-full px-4 py-2.5 text-left bg-rose-50/70 dark:bg-[var(--surface-subtle)]/60 hover:bg-rose-100/70 dark:hover:bg-[var(--surface-subtle)] text-rose-950 dark:text-[var(--text-primary)] transition"
-              >
-                <div className="w-8 h-8 rounded-full bg-[var(--brand-primary)] text-[var(--on-primary)] flex items-center justify-center flex-shrink-0">
-                  <MapPin size={14} />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-black text-rose-900 dark:text-[#ffc0c7] leading-none">Set destination point on map</p>
-                  <p className="text-[10px] text-rose-700 dark:text-[var(--text-secondary)] font-semibold mt-0.5">Move map to pinpoint exact location</p>
-                </div>
-                <span className="text-[10px] font-black uppercase text-rose-700 dark:text-[#ffc0c7] bg-white dark:bg-[var(--surface-subtle)] px-2 py-0.5 rounded-full border border-rose-200 dark:border-[var(--accent-vermilion)]/50 flex-shrink-0">
-                  Pinpoint
-                </span>
-              </button>
-
               {/* Live search loading feedback */}
               {isSearchingDrop && (
                 <div className="flex items-center gap-2.5 px-4 py-3 text-[var(--text-secondary)]">
-                  <Loader2 size={14} className="animate-spin text-[var(--text-primary)] shrink-0" />
+                  <Loader2 size={14} className="motion-safe:animate-spin text-[var(--text-primary)] shrink-0" />
                   <span className="text-xs font-semibold">Searching nearby places...</span>
                 </div>
               )}
@@ -1825,11 +1685,9 @@ export default function BookPage() {
               {/* Suggestions List */}
               {dropResults.map((p) => {
                 const distToPoint =
-                  typeof p.distanceKm === "number"
-                    ? p.distanceKm
-                    : (typeof p.lat === "number" && typeof p.lng === "number" && pickupLat && pickupLng
-                        ? getHaversineDistance(pickupLat, pickupLng, p.lat, p.lng)
-                        : null);
+                  hasConfirmedPickup && Number.isFinite(p.lat) && Number.isFinite(p.lng)
+                    ? getHaversineDistance(pickupLat!, pickupLng!, p.lat!, p.lng!)
+                    : null;
 
                 return (
                   <button
@@ -1853,13 +1711,10 @@ export default function BookPage() {
                           {p.subtitle}
                         </p>
                       )}
+                      {distToPoint !== null && (
+                        <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">{distToPoint.toFixed(1)} km straight-line from pickup</p>
+                      )}
                     </div>
-
-                    {distToPoint !== null && (
-                      <span className="text-[10px] font-bold text-[var(--text-secondary)] bg-[var(--surface-subtle)] border border-[var(--border-default)] px-2 py-0.5 rounded-full flex-shrink-0">
-                        {typeof distToPoint === "number" ? distToPoint.toFixed(1) : distToPoint} km
-                      </span>
-                    )}
 
                     <ChevronRight size={13} className="text-[var(--text-secondary)]/50 dark:text-[var(--border-default)] group-hover:text-[var(--text-primary)] dark:group-hover:text-[var(--text-primary)] transition-colors flex-shrink-0" />
                   </button>
@@ -1868,7 +1723,7 @@ export default function BookPage() {
               {dropResults.length > 0 && <AddressSearchCredit geoapify={dropResults.some((p) => p.id.startsWith("geo_"))} />}
 
               {/* Recent Destinations fallback when no active input query */}
-              {dropResults.length === 0 && !isSearchingDrop && recentDestinations.length > 0 && (
+              {dropResults.length === 0 && !isSearchingDrop && drop.trim().length < 2 && recentDestinations.length > 0 && (
                 <>
                   <div className="px-3.5 py-1.5 bg-[var(--surface-subtle)] border-b border-[var(--border-default)]/60 dark:border-[var(--border-default)] flex items-center justify-between">
                     <span className="text-[10px] font-black uppercase text-[var(--text-secondary)] tracking-wider">🕒 Recent Destinations</span>
@@ -1911,7 +1766,7 @@ export default function BookPage() {
               {/* No results fallback */}
               {!isSearchingDrop && drop.trim().length >= 2 && dropResults.length === 0 && (
                 <div className="px-4 py-4 text-center space-y-2">
-                  <p className="text-xs font-bold text-[var(--text-secondary)]">No exact places found for &quot;{drop}&quot;</p>
+                  <p className="text-xs font-bold text-[var(--text-secondary)]">No places found for &quot;{drop}&quot;</p>
                   <p className="text-[11px] text-[var(--text-secondary)]/80 dark:text-[var(--text-secondary)]">Can&apos;t find your place? Move the pin to pick on the interactive map.</p>
                   <button
                     type="button"
@@ -1932,37 +1787,70 @@ export default function BookPage() {
         </AnimatePresence>
       </div>
 
+      {/* Unified Route Actions Row: Add Stop + Swap */}
+      <div className="flex items-center justify-between gap-2 px-0.5 relative z-20">
+        {stops.length < 2 ? (
+          <button
+            type="button"
+            onClick={handleAddStop}
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-[6px] disabled:opacity-50 hover:bg-[var(--surface-subtle)] text-[var(--text-primary)] text-xs font-medium transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          >
+            <Plus size={12} className="text-[var(--text-primary)]" />
+            <span>Add stop</span>
+          </button>
+        ) : (
+          <span className="text-[10px] font-semibold text-[var(--text-secondary)]">Max 2 stops</span>
+        )}
+
+        <button
+          type="button"
+          onClick={handleSwapLocations}
+          disabled={!pickup && !drop}
+          aria-disabled={!pickup && !drop || undefined}
+          title="Swap pickup and destination"
+          aria-label="Swap pickup and destination"
+          className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-[6px] disabled:opacity-50 hover:bg-[var(--surface-subtle)] text-[var(--text-primary)] text-xs font-medium transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+        >
+          <ArrowDownUp size={11} className="text-[var(--text-primary)]" />
+          <span>Swap</span>
+        </button>
+      </div>
+
     </div>
   );
 
   const renderRideSelection = () => (
     <div className="space-y-3">
-      <div role="group" aria-label="Trip type" className="inline-flex max-w-full gap-1 rounded-full bg-[var(--surface-subtle)] p-1">
-        <button
-          type="button"
-          aria-pressed={serviceMode === "passenger"}
-          onClick={() => {
-            setServiceMode("passenger");
-            if (vehicle === "loading" || vehicle === "truck") setVehicle("car");
-          }}
-          className="flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-[var(--text-secondary)] aria-pressed:text-[var(--text-primary)] aria-pressed:bg-[var(--surface-raised)]"
-        >
-          <Car size={16} aria-hidden="true" />
-          Rides
-        </button>
-        <button
-          type="button"
-          aria-pressed={serviceMode === "logistics"}
-          onClick={() => {
-            setServiceMode("logistics");
-            if (vehicle !== "loading" && vehicle !== "truck") setVehicle("loading");
-          }}
-          className="flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-[var(--text-secondary)] aria-pressed:text-[var(--text-primary)] aria-pressed:bg-[var(--surface-raised)]"
-        >
-          <Package size={16} aria-hidden="true" />
-          Cargo
-        </button>
-      </div>
+      <GlidingSelection>
+        <div role="group" aria-label="Trip type" className="inline-flex max-w-full gap-1 rounded-full bg-[var(--surface-subtle)] p-1">
+          <button
+            type="button"
+            aria-pressed={serviceMode === "passenger"}
+            onClick={() => {
+              setServiceMode("passenger");
+              if (vehicle === "loading" || vehicle === "truck") setVehicle("car");
+            }}
+            className="relative isolate flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-[var(--text-secondary)] aria-pressed:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
+          >
+            <SelectionPill active={serviceMode === "passenger"} className="bg-[var(--surface-raised)]" />
+            <Car size={16} aria-hidden="true" />
+            Rides
+          </button>
+          <button
+            type="button"
+            aria-pressed={serviceMode === "logistics"}
+            onClick={() => {
+              setServiceMode("logistics");
+              if (vehicle !== "loading" && vehicle !== "truck") setVehicle("loading");
+            }}
+            className="relative isolate flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-[var(--text-secondary)] aria-pressed:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
+          >
+            <SelectionPill active={serviceMode === "logistics"} className="bg-[var(--surface-raised)]" />
+            <Package size={16} aria-hidden="true" />
+            Cargo
+          </button>
+        </div>
+      </GlidingSelection>
 
       <TripVehicleChooser
         mode={serviceMode}
@@ -2176,23 +2064,26 @@ export default function BookPage() {
 
           <div>
             <p className="mb-1 text-xs font-semibold text-[var(--text-secondary)]">Cargo type</p>
-            <div role="group" aria-label="Cargo type" className="flex flex-wrap gap-1.5">
-              {["Boxes & Cartons", "Furniture & Home", "Commercial Goods", "Machinery & Parts"].map((type) => (
-                <button
-                  key={type}
-                  type="button"
-                  onClick={() => setCargoType(type)}
-                  aria-pressed={cargoType === type}
-                  className={`min-h-11 rounded-lg border px-2.5 py-1 text-xs font-semibold ${
-                    cargoType === type
-                      ? "bg-[var(--surface-subtle)] text-[var(--text-primary)] border-[var(--text-primary)]"
-                      : "bg-[var(--surface-raised)] text-[var(--text-secondary)] border-[var(--border-default)] hover:bg-[var(--surface-subtle)]"
-                  }`}
-                >
-                  {type}
-                </button>
-              ))}
-            </div>
+            <GlidingSelection>
+              <div role="group" aria-label="Cargo type" className="flex flex-wrap gap-1.5">
+                {["Boxes & Cartons", "Furniture & Home", "Commercial Goods", "Machinery & Parts"].map((type) => (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => setCargoType(type)}
+                    aria-pressed={cargoType === type}
+                    className={`relative isolate min-h-11 rounded-lg border px-2.5 py-1 text-xs font-semibold ${
+                      cargoType === type
+                        ? "text-[var(--text-primary)] border-[var(--text-primary)]"
+                        : "bg-[var(--surface-raised)] text-[var(--text-secondary)] border-[var(--border-default)] hover:bg-[var(--surface-subtle)]"
+                    }`}
+                  >
+                    <SelectionPill active={cargoType === type} />
+                    {type}
+                  </button>
+                ))}
+              </div>
+            </GlidingSelection>
           </div>
 
           <div className="grid min-w-0 grid-cols-1 gap-2 min-[380px]:grid-cols-2">
@@ -2410,7 +2301,7 @@ export default function BookPage() {
           stops={validStopsForMap}
           bottomPadding={60}
           selectionMode={mapSelectionMode}
-          onSelectionModeChange={setMapSelectionMode}
+          onSelectionModeChange={openMapSelection}
           onConfirmPinSelection={handleConfirmPinSelection}
         />
       </div>
@@ -2436,25 +2327,16 @@ export default function BookPage() {
               stops={validStopsForMap}
               bottomPadding={120}
               selectionMode={mapSelectionMode}
-              onSelectionModeChange={setMapSelectionMode}
+              onSelectionModeChange={openMapSelection}
               onConfirmPinSelection={handleConfirmPinSelection}
             />
           </div>
         ) : !hasRoute && !isEditingRoute ? (
           /* Mobile Search & Map when route is NOT set */
           <div className="relative w-full h-full flex flex-col">
-            <div className="p-3.5 bg-[var(--surface-raised)] border-b border-[var(--border-default)] z-10 space-y-2.5">
+            <div className="relative z-10 max-h-[65dvh] shrink-0 space-y-2 overflow-y-auto overscroll-y-contain border-b border-[var(--border-default)] bg-[var(--surface-raised)] p-3.5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => router.back()}
-                    className="w-11 h-11 rounded-[8px] border border-[var(--border-default)] bg-[var(--surface-raised)] flex items-center justify-center text-[var(--text-primary)] shrink-0"
-                    aria-label="Go back"
-                    title="Go back"
-                  >
-                    <ArrowLeft size={15} />
-                  </button>
                   <Link href="/" prefetch={true} className="flex min-h-11 items-center gap-1.5 hover:opacity-90 transition">
                     <Image
                       src="/logojatri.png"
@@ -2469,7 +2351,7 @@ export default function BookPage() {
               </div>
               <div className="pt-1">
 
-                <h1 ref={routeStartTitleRef} tabIndex={-1} className="text-[1.7rem] leading-tight font-semibold tracking-[-0.045em]">Where are you headed?</h1>
+                <h1 ref={routeStartTitleRef} tabIndex={-1} className="text-[1.55rem] leading-tight font-semibold tracking-[-0.045em]">Where are you headed?</h1>
               </div>
               <FlowSteps label="Booking progress" steps={bookingSteps} current={1} />
               <ActiveRideBanner variant="inline" onActiveRideFound={setActiveExistingRide} />
@@ -2492,7 +2374,7 @@ export default function BookPage() {
                 stops={validStopsForMap}
                 bottomPadding={40}
                 selectionMode={mapSelectionMode}
-                onSelectionModeChange={setMapSelectionMode}
+                onSelectionModeChange={openMapSelection}
                 onConfirmPinSelection={handleConfirmPinSelection}
               />
             </div>
@@ -2533,7 +2415,7 @@ export default function BookPage() {
                 hideMapControls={mobileSheetState !== "down"}
                 compactRouteSummary
                 selectionMode={mapSelectionMode}
-                onSelectionModeChange={setMapSelectionMode}
+                onSelectionModeChange={openMapSelection}
                 onConfirmPinSelection={handleConfirmPinSelection}
               />
             </div>
@@ -2662,89 +2544,6 @@ export default function BookPage() {
       </AnimatePresence>
 
       {/* ══ 5. BROWSER LOCATION SETTINGS GUIDE POPUP MODAL ══ */}
-      <AnimatePresence>
-        {showLocationSettingsGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-[var(--surface-raised)] rounded-[12px] p-5 sm:p-6 max-w-md w-full shadow-2xl border border-[var(--border-default)] relative space-y-4"
-            >
-              <div className="flex items-start justify-between border-b border-[var(--border-default)] pb-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-[8px] bg-[var(--brand-primary)] dark:bg-[var(--surface-subtle)] text-white flex items-center justify-center flex-shrink-0">
-                    <Settings size={16} />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase tracking-tight font-heading">
-                      Enable Location Access
-                    </h3>
-                    <p className="text-[11px] text-[var(--text-secondary)] font-medium">Browser permission steps</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowLocationSettingsGuide(false)}
-                  className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] dark:hover:text-white transition p-1 cursor-pointer"
-                  title="Close"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-
-              <div className="space-y-2 text-xs text-[var(--text-primary)]">
-                <div className="p-3 bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[8px] flex items-start gap-3 shadow-xs">
-                  <span className="w-5 h-5 bg-[var(--brand-primary)] text-[var(--on-primary)] text-[10px] font-bold rounded-full flex items-center justify-center flex-shrink-0">1</span>
-                  <p className="text-[11px] leading-relaxed">
-                    Look for the <strong>Padlock 🔒</strong> or <strong>Tune/Sliders ⚙️</strong> icon in your browser address bar next to the website URL.
-                  </p>
-                </div>
-                <div className="p-3 bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[8px] flex items-start gap-3 shadow-xs">
-                  <span className="w-5 h-5 bg-[var(--brand-primary)] text-[var(--on-primary)] text-[10px] font-bold rounded-full flex items-center justify-center flex-shrink-0">2</span>
-                  <p className="text-[11px] leading-relaxed">
-                    Click <strong>&quot;Permissions&quot;</strong> or <strong>&quot;Site settings&quot;</strong>.
-                  </p>
-                </div>
-                <div className="p-3 bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[8px] flex items-start gap-3 shadow-xs">
-                  <span className="w-5 h-5 bg-[var(--brand-primary)] text-[var(--on-primary)] text-[10px] font-bold rounded-full flex items-center justify-center flex-shrink-0">3</span>
-                  <p className="text-[11px] leading-relaxed">
-                    Find <strong>&quot;Location&quot;</strong> and switch from &quot;Block&quot; to <strong className="text-[var(--text-primary)] dark:text-[var(--text-primary)]">&quot;Allow&quot;</strong>.
-                  </p>
-                </div>
-                <div className="p-3 bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[8px] flex items-start gap-3 shadow-xs">
-                  <span className="w-5 h-5 bg-[var(--brand-primary)] text-[var(--on-primary)] text-[10px] font-bold rounded-full flex items-center justify-center flex-shrink-0">4</span>
-                  <p className="text-[11px] leading-relaxed">
-                    Return here and click <strong>&quot;Ask Permission Again&quot;</strong>.
-                  </p>
-                </div>
-              </div>
-
-              <div className="pt-2 border-t border-[var(--border-default)] flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowLocationSettingsGuide(false)}
-                  className="px-4 py-2 border border-[var(--border-default)] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] text-[var(--text-primary)] text-xs font-bold rounded-[8px] transition cursor-pointer"
-                >
-                  Close
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowLocationSettingsGuide(false);
-                    locateCurrentLocation();
-                  }}
-                  className="px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] text-[var(--on-primary)] text-xs font-bold uppercase tracking-wider rounded-[8px] transition cursor-pointer flex items-center gap-1.5 shadow-xs"
-                >
-                  <LocateFixed size={12} />
-                  <span>Ask Permission Again</span>
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
       {/* ══ AUTH MODAL (SIGN IN PROMPT) ══ */}
       <AuthModal
         open={showAuthModal}

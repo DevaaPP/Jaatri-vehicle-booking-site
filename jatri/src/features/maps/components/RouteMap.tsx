@@ -5,6 +5,7 @@ import * as maplibregl from "maplibre-gl";
 import { motion, AnimatePresence, MotionConfig } from "framer-motion";
 import { RotateCcw, MapPin, Check, X, Loader2 } from "lucide-react";
 import { UBER_MINIMAL_MAP_STYLE } from "@/lib/mapConfig";
+import { GlidingSelection, SelectionPill } from "@/shared/components/GlidingSelection";
 import { applyMapPalette, fitMapPadding, gpsMarker, labelMap, makeLocationMarker, makeVehicleMarker, MapAttribution, MapControls, mapFrame, MapUnavailable, observeMapSize, prepareMapRuntime, refreshLocationMarker } from "./MapChrome";
 
 type Props = {
@@ -335,7 +336,7 @@ export default function RouteMap({
 
     if (activePinMode && activePinMode !== prevActivePinModeRef.current) {
       const token = ++pinGeocodeTokenRef.current;
-      if (map.getContainer().clientWidth) map.getCanvas().focus({ preventScroll: true });
+      if (!prevActivePinModeRef.current && map.getContainer().clientWidth) map.getCanvas().focus({ preventScroll: true });
 
       if (activePinMode === "pickup") {
         const target: [number, number] = p1 ? [p1[1], p1[0]] : [91.7516, 26.1884];
@@ -861,6 +862,30 @@ export default function RouteMap({
     }
   };
 
+  const renderPinChoices = () => (
+    <div role="group" aria-label="Choose which point to pin" className="inline-grid min-w-0 grid-cols-2 items-center gap-0.5 rounded-full bg-[var(--surface-subtle)] p-0.5">
+      <GlidingSelection>
+        {(["pickup", "drop"] as const).map((mode) => (
+          <button
+            key={mode}
+            type="button"
+            aria-pressed={activePinMode === mode}
+            onClick={() => {
+              if (activePinMode === mode) return;
+              setActivePinMode(mode);
+              onSelectionModeChange?.(mode);
+            }}
+            className="relative isolate flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-full px-2 text-center text-xs font-semibold text-[var(--text-primary)] underline-offset-4 hover:underline aria-pressed:underline"
+          >
+            <SelectionPill active={activePinMode === mode} className="bg-[var(--surface-raised)] ring-1 ring-inset ring-[var(--border-interactive)]" />
+            <span aria-hidden="true" className={`size-2 shrink-0 ${mode === "pickup" ? "rounded-full bg-[var(--text-primary)]" : "bg-[var(--brand-primary)]"}`} />
+            <span>{mode === "pickup" ? "Pin Pickup" : "Pin Drop"}</span>
+          </button>
+        ))}
+      </GlidingSelection>
+    </div>
+  );
+
   return (
     <MotionConfig reducedMotion="user">
     <div className={mapFrame} onKeyDown={(event) => {
@@ -993,28 +1018,21 @@ export default function RouteMap({
             className="absolute top-4 left-4 right-4 md:left-auto md:right-4 md:w-96 z-[2000] bg-[var(--surface-raised)] border border-[var(--border-interactive)] rounded-[12px] shadow-2xl p-4 flex flex-col gap-3 isolate"
             style={{ zIndex: 2000 }}
           >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <span
-                  className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${
-                    activePinMode === "pickup" ? "bg-[var(--accent-ink)]" : "bg-[var(--brand-primary)] rounded-none"
-                  }`}
-                />
-                <span className="text-xs font-bold tracking-tight text-[var(--text-primary)]">
-                  {activePinMode === "pickup" ? "Confirm Pickup Point" : "Confirm Drop-off Point"}
-                </span>
-              </div>
+            <div className="flex items-center justify-between gap-2">
+              {renderPinChoices()}
               <button
                 type="button"
                 onClick={handleCancelPin}
-                className="w-11 h-11 rounded-[8px] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] border border-[var(--border-interactive)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition flex items-center justify-center cursor-pointer"
+                className="size-11 shrink-0 rounded-[8px] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] border border-[var(--border-interactive)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition flex items-center justify-center cursor-pointer"
                 aria-label="Cancel pin selection"
               >
                 <X size={14} />
               </button>
             </div>
 
-            <p className="text-xs text-[var(--text-secondary)]">Drag the map, or use the arrow keys, to move the pin.</p>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Move the map or use the arrow keys to set your {activePinMode === "pickup" ? "pickup" : "drop-off"}.
+            </p>
             <div className="bg-[var(--surface)] rounded-[8px] p-2.5 border border-[var(--border-interactive)] flex items-start gap-2 shadow-xs">
               <MapPin size={15} className={`shrink-0 mt-0.5 ${activePinMode === "pickup" ? "text-[var(--accent-ink)]" : "text-[var(--brand-primary)]"}`} />
               <div className="flex-1 min-w-0" role="status">
@@ -1088,29 +1106,7 @@ export default function RouteMap({
           <div className={`pointer-events-auto items-center gap-1 rounded-[8px] border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-1 ${
             p1 && p2 ? "hidden md:flex" : "flex"
           }`}>
-            <button
-              type="button"
-              onClick={() => {
-                setActivePinMode("pickup");
-                onSelectionModeChange?.("pickup");
-              }}
-              className="flex min-h-11 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]"
-            >
-              <span className="size-2.5 shrink-0 rounded-full bg-[var(--text-primary)]" />
-              <span>Pin Pickup</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActivePinMode("drop");
-                onSelectionModeChange?.("drop");
-              }}
-              className="flex min-h-11 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]"
-            >
-              <span className="size-2.5 shrink-0 rounded-full bg-[var(--brand-primary)] rounded-none" />
-              <span>Pin Drop</span>
-            </button>
+            {renderPinChoices()}
 
             {(p1 || p2) && (
               <button
