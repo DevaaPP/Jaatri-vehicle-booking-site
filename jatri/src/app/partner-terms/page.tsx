@@ -132,4 +132,7 @@ export default function DriverPartnerTermsPage() {
   );
 }
 
-export const metadata = { title: "Driver partner agreement" };
+export const metadata = {
+  title: "Driver partner agreement",
+  description: "Read the Jaatri driver partner agreement, including eligibility, vehicle requirements, fees and partner responsibilities.",
+};

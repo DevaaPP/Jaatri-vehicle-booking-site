@@ -87,7 +87,13 @@
   - `amount`: Number.
   - `referenceId`: Booking ID or payout batch ID.
 
-### D. `Withdrawal` (`withdrawal.model.ts`)
+### D. `Coupon` (`coupon.model.ts`)
+- First-ride passenger offer configuration with fixed INR or percentage terms. A percentage must include an INR cap.
+- Normalized uppercase ASCII coupon code is the immutable document identity (`_id`), also stored in `code`. MongoDB enforces identity uniqueness even when ODM index creation is disabled.
+- Lifecycle: draft → published; published ↔ paused. Published offers only apply within their start/end window; terms cannot be edited after publication.
+- An explicit version guards admin changes against stale or concurrent edits. No offer is seeded.
+
+### E. `Withdrawal` (`withdrawal.model.ts`)
 - Payout requests from driver partners to verified bank accounts / UPI VPAs.
 
 ---

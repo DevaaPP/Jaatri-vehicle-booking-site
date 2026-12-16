@@ -342,3 +342,15 @@
 
 .reviewRow > :first-child, .reviewCard { overflow-wrap: anywhere; }
 .dialog textarea { margin-block: 5px; min-height: 84px; }
+
+.couponForm { display: grid; gap: 16px; }
+.couponFields { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.couponFields > label { display: grid; align-content: start; gap: 5px; min-width: 0; font-weight: 650; }
+.couponFields small { font-weight: 400; }
+.couponWide { grid-column: 1 / -1; }
+.couponList { display: grid; gap: 12px; padding: 0; list-style: none; }
+.couponMessage { margin: 0; }
+.couponState { font-weight: 700; }
+@media (max-width: 480px) {
+  .couponFields { grid-template-columns: minmax(0, 1fr); }
+}

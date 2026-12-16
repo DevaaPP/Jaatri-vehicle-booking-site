@@ -118,4 +118,7 @@ export default function CancellationRefundPolicyPage() {
   );
 }
 
-export const metadata = { title: "Cancellation and refunds" };
+export const metadata = {
+  title: "Cancellation and refunds",
+  description: "Review when Jaatri rides can be cancelled, when a cancellation fee may apply, and how to request a refund.",
+};

@@ -1,4 +1,4 @@
-﻿import mongoose, { Schema, Document } from "mongoose";
+﻿import mongoose, { Schema, Document, type Types } from "mongoose";
 
 export type UserRole = "user" | "vendor" | "admin";
 export type VendorStatus = "pending" | "approved" | "rejected";
@@ -91,6 +91,7 @@ socketId:string | null
 
   isEmailVerified: boolean;
   isMobileVerified: boolean;
+  firstRideCouponBooking?: Types.ObjectId;
   otp?: string;
   otpExpiresAt?: Date;
   otpFailedAttempts?: number;
@@ -189,6 +190,8 @@ const UserSchema = new Schema<IUser>(
       default: false,
       index: true,
     },
+
+    firstRideCouponBooking: { type: Schema.Types.ObjectId, ref: "Booking", select: false },
 
     profilePicture: String,
 

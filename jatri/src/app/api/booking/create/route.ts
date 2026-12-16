@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
+import { Types, type ClientSession } from "mongoose";
+import { CouponUnavailable, couponVendorSplit, legacyCouponSplit } from "@/lib/coupons/pricing";
+import { claimFirstRideCoupon } from "@/lib/coupons/redemption.server";
 import connectDb from "@/lib/db";
 import Booking from "@/models/booking.model";
 import User from "@/models/user.model";
@@ -290,10 +293,13 @@ export async function POST(req: Request) {
     const referralDiscountAmount = breakdown.referralDiscount ?? 0;
     const calculatedFare = breakdown.totalFare;
     const userOutstanding = breakdown.cancellationDues ?? 0;
-    const vendorFareSplit = vendorFareForNewBooking(
-      process.env.VENDOR_FARE_V1_ENABLED, calculatedFare, breakdown,
-    );
-    const legacySplit = calculateCommissionSplit(Math.max(0, calculatedFare - userOutstanding));
+    const vendorV1 = process.env.VENDOR_FARE_V1_ENABLED === "true";
+    const vendorFareSplit = quote.coupon && vendorV1
+      ? couponVendorSplit(quote.coupon, breakdown)
+      : vendorFareForNewBooking(process.env.VENDOR_FARE_V1_ENABLED, calculatedFare, breakdown);
+    const legacySplit = quote.coupon && !vendorV1
+      ? legacyCouponSplit(quote.coupon)
+      : calculateCommissionSplit(Math.max(0, calculatedFare - userOutstanding));
 
     const estimatedDurationMin = quote.durationMinutes;
     const baseStartTime = parsedScheduledTime ? parsedScheduledTime.getTime() : Date.now();
@@ -362,6 +368,7 @@ export async function POST(req: Request) {
           : undefined,
       fare: calculatedFare,
       fareBreakdown: breakdown,
+      ...(quote.coupon ? { coupon: quote.coupon } : {}),
       cancellationDuesIncluded: userOutstanding,
       studentDiscountReserved: isStudentReserved,
       isReferralRide: isReferralApplied,
@@ -411,18 +418,36 @@ export async function POST(req: Request) {
       matchingPolicyVersion: h3Offer ? H3_DISPATCH_POLICY : "v1",
     };
 
+    const saveDraft = async (data: typeof draft & { dispatchSearchStartedAt?: Date; dispatchAttemptStartedAt?: Date }, session?: ClientSession) => {
+      const coupon = quote.coupon;
+      if (!coupon) {
+        if (!session) return Booking.create(data);
+        const [created] = await Booking.create([data], { session });
+        return created;
+      }
+      const persist = async (transaction: ClientSession) => {
+        const bookingId = new Types.ObjectId();
+        await claimFirstRideCoupon(String(draft.user), bookingId, coupon, breakdown, transaction);
+        const [created] = await Booking.create([{ ...data, _id: bookingId }], { session: transaction });
+        return created;
+      };
+      if (session) return persist(session);
+      const db = await connectDb();
+      if (!db) throw new FareQuoteError("Coupons are temporarily unavailable. Please try again.", 503);
+      return db.transaction(persist);
+    };
+
     let booking;
     if (h3Offer) {
       for (let index = 0; index < sortedCandidates.length; index++) {
         const candidate = sortedCandidates[index];
         const reserved = await withH3OfferReservation(candidate._id, undefined, async (session) => {
           const offeredAt = new Date();
-          const [created] = await Booking.create([{
+          return saveDraft({
             ...draft, driver: candidate._id, vehicle: candidate.vehicleId, driverMobileNumber: candidate.mobileNumber || "",
             candidateDrivers: sortedCandidates.slice(index).map((entry) => entry._id),
             dispatchSearchStartedAt: offeredAt, dispatchAttemptStartedAt: offeredAt,
-          }], { session });
-          return created;
+          }, session);
         });
         if (!reserved.busy) {
           booking = reserved.value;
@@ -432,7 +457,7 @@ export async function POST(req: Request) {
       }
       if (!booking) throw new FareQuoteError("Drivers nearby are handling other ride requests. Please try again.", 503, { noDriversAvailable: true });
     } else {
-      booking = await Booking.create(draft);
+      booking = await saveDraft(draft);
     }
 
     unattachedStudentReservation = null;
@@ -491,6 +516,9 @@ export async function POST(req: Request) {
       } catch (releaseError) {
         console.error("Could not release an unattached student fare reservation", releaseError);
       }
+    }
+    if (error instanceof CouponUnavailable) {
+      return NextResponse.json({ success: false, message: error.message, code: error.code, meta: { requestId } }, { status: 409 });
     }
     if (error instanceof FareQuoteError) {
       return NextResponse.json({ success: false, message: error.message, ...error.details, meta: { requestId } }, { status: error.status });

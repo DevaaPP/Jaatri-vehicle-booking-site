@@ -98,4 +98,7 @@ export default function GrievancePage() {
   );
 }
 
-export const metadata = { title: "Grievance and company details" };
+export const metadata = {
+  title: "Grievance and company details",
+  description: "Find out how to raise a complaint with Jaatri and where to escalate unresolved booking or payment issues.",
+};

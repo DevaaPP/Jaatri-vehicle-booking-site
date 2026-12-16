@@ -54,7 +54,7 @@ export async function POST(req: Request) {
     const booking = result.booking;
     const payment = result.payment;
 
-    try {
+    if (!booking.coupon || !result.isDuplicate) try {
       // Notify driver (without secret pickup OTP)
       await emitSocketEvent({
         userId: booking?.driver ? booking.driver.toString() : undefined,
@@ -86,12 +86,12 @@ export async function POST(req: Request) {
     return NextResponse.json({
       success: true,
       bookingId: booking._id,
-      paymentStatus: "paid",
-      status: "confirmed",
-      adminCommission: booking.vendorFareSplit
+      paymentStatus: booking.coupon ? booking.paymentStatus : "paid",
+      status: booking.coupon ? booking.status : "confirmed",
+      adminCommission: booking.coupon ? booking.adminCommission : booking.vendorFareSplit
         ? (payment?.vendorCommission ?? booking.adminCommission)
         : (payment?.platformRevenue || booking.adminCommission),
-      partnerAmount: booking.vendorFareSplit
+      partnerAmount: booking.coupon ? booking.partnerAmount : booking.vendorFareSplit
         ? (payment?.driverEarnings ?? booking.partnerAmount)
         : (payment?.driverEarnings || booking.partnerAmount),
       isDuplicate: result.isDuplicate,

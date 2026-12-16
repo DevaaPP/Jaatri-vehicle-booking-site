@@ -208,6 +208,19 @@ export function isValidTransition(from: BookingStatus, to: BookingStatus): boole
   return allowedNext.includes(to);
 }
 
+/** Confirm the coupon ride inside the caller's receipt transaction. */
+export function canConfirmCouponPayment(status: BookingStatus): boolean {
+  return ["awaiting_payment", "confirmed"].includes(status) && isValidTransition(status, "confirmed");
+}
+
+export function applyCapturedCouponTransition(booking: Pick<IBooking, "coupon" | "status" | "paymentStatus">) {
+  if (!booking.coupon || booking.paymentStatus !== "pending" || !canConfirmCouponPayment(booking.status)) {
+    throw new Error("The discounted trip is no longer awaiting payment.");
+  }
+  booking.status = "confirmed";
+  booking.paymentStatus = "paid";
+}
+
 /**
  * Checks whether the specified actor role is authorized to perform the transition.
  */

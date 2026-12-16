@@ -51,6 +51,10 @@ export async function settleCompletedRidePayment(
       return { success: false, settlementStatus: "skipped", error: "Booking or driver not found" };
     }
 
+    if (booking.coupon && (booking.status !== "completed" || !["paid", "cash"].includes(booking.paymentStatus))) {
+      return { success: false, settlementStatus: "failed", error: "A discounted ride must be completed and paid before settlement" };
+    }
+
     if (booking.vendorFareSplit) {
       await postVendorFareSettlement(bookingId);
       return { success: true, settlementStatus: "success" };
@@ -66,12 +70,12 @@ export async function settleCompletedRidePayment(
       calculateCommissionSplit(fare);
 
     const adminCommission =
-      typeof booking.adminCommission === "number" && booking.adminCommission > 0
+      typeof booking.adminCommission === "number" && (booking.coupon ? booking.adminCommission >= 0 : booking.adminCommission > 0)
         ? Math.round(booking.adminCommission)
         : defaultCommission;
 
     const driverEarning =
-      typeof booking.partnerAmount === "number" && booking.partnerAmount > 0
+      typeof booking.partnerAmount === "number" && (booking.coupon ? booking.partnerAmount >= 0 : booking.partnerAmount > 0)
         ? Math.round(booking.partnerAmount)
         : defaultDriverEarning;
 
@@ -98,7 +102,7 @@ export async function settleCompletedRidePayment(
           await debitDriverCashCommission({
             bookingId: booking._id,
             driverId: booking.driver,
-            fare,
+            fare: booking.coupon ? Math.max(0, fare - walletPaid) : fare,
             adminCommission: commissionShortfall,
           });
         } else {

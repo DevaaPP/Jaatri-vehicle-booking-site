@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { adminTools } from "@/features/admin/components/AdminShortcuts";
+import { CouponControls } from "@/features/admin/components/CouponControls";
 import { FareControls } from "@/features/admin/components/FareControls";
 import { OperationsQueue, type QueueSection } from "@/features/admin/components/OperationsQueue";
 import styles from "@/features/admin/components/admin-ui.module.css";
@@ -14,7 +15,7 @@ export default async function AdminSection({ params }: { params: Promise<{ secti
       <h1 className={styles.title}>{tool.title}</h1>
       <p className={styles.introText}>{tool.description}</p>
     </header>
-    {section === "pricing" ? <FareControls /> : <OperationsQueue key={section} section={section as QueueSection} />}
+    {section === "pricing" ? <FareControls /> : section === "coupons" ? <CouponControls /> : <OperationsQueue key={section} section={section as QueueSection} />}
   </main>;
 }
 

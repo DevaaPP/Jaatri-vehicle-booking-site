@@ -22,6 +22,7 @@ export interface IFareBreakdown {
   taxRate: number;
   discount: number;
   promoDiscount?: number;
+  couponDiscount?: number;
   isStudentDiscountApplied?: boolean;
   studentDiscount?: number;
   isReferralDiscountApplied?: boolean;

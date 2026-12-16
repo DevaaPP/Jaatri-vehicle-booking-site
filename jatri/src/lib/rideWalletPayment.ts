@@ -180,7 +180,7 @@ async function confirmWithinTransaction(input: Input, session: ClientSession): P
       if (farePaid === fare) {
         // Included dues were reconciled above, even when nothing remained to recover.
         booking.walletPaymentConfirmedAt = new Date();
-        if (!booking.vendorFareSplit) {
+        if (!booking.vendorFareSplit && !booking.coupon) {
           const split = calculateCommissionSplit(toRupees(fare - includedDues));
           booking.adminCommission = split.adminCommission + toRupees(recoveredDues);
           booking.partnerAmount = split.partnerAmount;

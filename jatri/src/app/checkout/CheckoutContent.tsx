@@ -22,6 +22,7 @@ import { getSocket, joinBookingRoom, leaveBookingRoom } from "@/lib/socket";
 import { checkoutDispatchAttempt, checkoutStatusFromBooking, isCheckoutEventForRide, isTerminalCheckoutStatus, reduceCheckoutStatus, type CheckoutStatus as Status } from "@/lib/checkoutBookingStatus";
 import type { IFareBreakdown } from "@/lib/fareEngine";
 import type { BookingFareQuote } from "@/lib/farePolicy";
+import CheckoutCoupon, { CouponSavings, type CheckoutCouponSnapshot } from "@/features/booking/components/CheckoutCoupon";
 import GroupRideCard from "@/features/booking/components/GroupRideCard";
 import DriverSearchRadar from "@/features/booking/components/DriverSearchRadar";
 import PaymentMethodSelector from "@/features/booking/components/PaymentMethodSelector";
@@ -29,6 +30,8 @@ import DriverPreferenceSelector from "@/features/booking/components/DriverPrefer
 import NoWomenDriversModal from "@/features/booking/components/NoWomenDriversModal";
 import { DriverPreference } from "@/lib/safetyMatching";
 import { VEHICLE_OPTIONS } from "@/lib/vehicleConfig";
+
+type CheckoutFareQuote = BookingFareQuote & { coupon?: CheckoutCouponSnapshot };
 
 const VEHICLE_ICONS: Record<string, any> = {
   scooty: Bike,
@@ -45,6 +48,7 @@ const VEHICLE_ICONS: Record<string, any> = {
 export default function CheckoutContent() {
   const router = useRouter();
   const { userData } = useSelector((state: RootState) => state.user);
+  const userId = userData?._id ? String(userData._id) : "";
   useGetMe(true);
 
   const params = useSearchParams();
@@ -149,6 +153,8 @@ export default function CheckoutContent() {
     setPaymentUncertain(false);
     setUseWallet(false);
     setBookingBreakdown(null);
+    setBookingCoupon(null);
+    setCouponState(null);
     setIsGroupRide(false);
     setGroupInviteCode(null);
     setGroupMembers([]);
@@ -159,10 +165,11 @@ export default function CheckoutContent() {
     setCountdown(45);
   }
   const [bookingBreakdown, setBookingBreakdown] = useState<IFareBreakdown | null>(null);
+  const [bookingCoupon, setBookingCoupon] = useState<CheckoutCouponSnapshot | null>(null);
   const [distanceKm,    setDistanceKm]    = useState<number | null>(null);
 
   const [isHydrated, setIsHydrated] = useState(false);
-  const [quotedFare, setQuotedFare] = useState<{ routeKey: string; quote: BookingFareQuote } | null>(null);
+  const [quotedFare, setQuotedFare] = useState<{ baseKey: string; quote: CheckoutFareQuote } | null>(null);
   const [quoteError, setQuoteError] = useState("");
   const [canQuoteIntercity, setCanQuoteIntercity] = useState(false);
   const [quoteRefresh, setQuoteRefresh] = useState(0);
@@ -170,7 +177,60 @@ export default function CheckoutContent() {
     vehicle, pickupLat, pickupLng, dropLat, dropLng, stops, serviceMode,
   }), [vehicle, pickupLat, pickupLng, dropLat, dropLng, stops, serviceMode]);
 
-  const activeQuote = quotedFare?.routeKey === quoteRouteKey ? quotedFare.quote : null;
+  const baseKey = JSON.stringify([quoteRouteKey, quoteRefresh, userId]);
+  const couponKey = JSON.stringify([baseKey, vehicleId, isScheduled, scheduledPickupTime, isFamilyRide, isSmartPickup]);
+  const [couponState, setCouponState] = useState<{
+    key: string;
+    quote?: CheckoutFareQuote;
+    pending?: boolean;
+    error?: string;
+    notice?: string;
+  } | null>(null);
+  const couponRequest = useRef<AbortController | null>(null);
+  const currentCoupon = couponState?.key === couponKey ? couponState : null;
+  const baseQuote = quotedFare?.baseKey === baseKey ? quotedFare.quote : null;
+  const activeQuote = baseQuote ? currentCoupon?.quote ?? baseQuote : null;
+
+  useEffect(() => {
+    return () => {
+      couponRequest.current?.abort();
+      couponRequest.current = null;
+    };
+  }, [couponKey, bookingId]);
+
+  async function applyCoupon(code: string) {
+    if (!activeQuote || !userId || serviceMode !== "passenger" || bookingId ||
+        currentBooking.current || createPending.current || couponRequest.current) return;
+    const controller = new AbortController();
+    couponRequest.current = controller;
+    setCouponState({ key: couponKey, pending: true });
+    try {
+      const response = await fetch("/api/booking/quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...JSON.parse(quoteRouteKey), couponCode: code }),
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      const data = await response.json();
+      if (controller.signal.aborted) return;
+      const quote: CheckoutFareQuote | undefined = data.quote;
+      if (!response.ok || !data.success || !quote?.coupon || quote.coupon.code !== code) {
+        setCouponState({ key: couponKey, error: data.message || "This coupon can’t be applied to this ride." });
+        return;
+      }
+      setCouponState({
+        key: couponKey,
+        quote,
+        notice: `Coupon ${code} applied. You save ₹${quote.coupon.discountAmount.toLocaleString("en-IN")}.`,
+      });
+      setBookingError(null);
+    } catch {
+      if (!controller.signal.aborted) setCouponState({ key: couponKey, error: "Couldn’t check this coupon. Try again." });
+    } finally {
+      if (couponRequest.current === controller) couponRequest.current = null;
+    }
+  }
   const computedBreakdown = bookingId ? bookingBreakdown : activeQuote?.breakdown;
   const effectiveFare = computedBreakdown?.totalFare ?? (bookingId ? fare : 0);
 
@@ -191,12 +251,12 @@ export default function CheckoutContent() {
         if (!controller.signal.aborted) setCanQuoteIntercity(data.alternateVehicle === "intercity");
         throw new Error(data.message || "We couldn’t calculate your fare.");
       }
-      if (!controller.signal.aborted) setQuotedFare({ routeKey: quoteRouteKey, quote: data.quote });
+      if (!controller.signal.aborted) setQuotedFare({ baseKey, quote: data.quote });
     }).catch((error) => {
       if (!controller.signal.aborted) setQuoteError(error instanceof Error ? error.message : "We couldn’t calculate your fare.");
     });
     return () => controller.abort();
-  }, [quoteRouteKey, quoteRefresh, isHydrated, bookingId, pickupLat, pickupLng, dropLat, dropLng]);
+  }, [quoteRouteKey, baseKey, isHydrated, bookingId, pickupLat, pickupLng, dropLat, dropLng]);
 
   useEffect(() => {
     if (activeQuote && !bookingId) setFare(activeQuote.breakdown.totalFare);
@@ -336,7 +396,7 @@ export default function CheckoutContent() {
     overridePreference?: DriverPreference;
     overrideRadius?: number;
   }) => {
-    if (loading || createPending.current || currentBooking.current) return;
+    if (loading || createPending.current || couponRequest.current || currentBooking.current) return;
     setBookingError(null);
 
     const activePreference = overrideOptions?.overridePreference || driverPreference;
@@ -369,7 +429,7 @@ export default function CheckoutContent() {
 
     createPending.current = true;
     restoreAllowed.current = false;
-    const signature = JSON.stringify([quoteRouteKey, isScheduled, scheduledPickupTime, activePreference, activeRadius, isFamilyRide, familyMemberDetails, cargoDetails, activeQuote.breakdown.totalFare]);
+    const signature = JSON.stringify([quoteRouteKey, isScheduled, scheduledPickupTime, activePreference, activeRadius, isFamilyRide, familyMemberDetails, cargoDetails, activeQuote.breakdown.totalFare, activeQuote.coupon?.code]);
     try {
       if (requestKey.current?.signature !== signature) requestKey.current = { signature, key: window.crypto.randomUUID() };
       setLoading(true);
@@ -382,6 +442,7 @@ export default function CheckoutContent() {
           vehicle,
           vehicleId,
           expectedFare: activeQuote.breakdown.totalFare,
+          couponCode: activeQuote.coupon?.code,
           driverId,
           pickupLat,
           pickupLng,
@@ -424,9 +485,20 @@ export default function CheckoutContent() {
         return;
       }
 
+      if (res.status === 409 && data.code === "COUPON_UNAVAILABLE") {
+        setCouponState({ key: couponKey, error: data.message || "This coupon is no longer available for this ride." });
+        setBookingError("No ride was requested. Apply a different coupon or review the fare before trying again.");
+        return;
+      }
+
       if (res.status === 409 && data.code === "FARE_CHANGED") {
-        if (data.quote) setQuotedFare({ routeKey: quoteRouteKey, quote: data.quote });
-        else {
+        if (data.quote?.coupon?.code && data.quote.coupon.code === activeQuote.coupon?.code) {
+          setCouponState({ key: couponKey, quote: data.quote });
+        } else if (data.quote && !data.quote.coupon) {
+          setCouponState(null);
+          setQuotedFare({ baseKey, quote: data.quote });
+        } else {
+          setCouponState(null);
           setQuotedFare(null);
           setQuoteRefresh((value) => value + 1);
         }
@@ -466,6 +538,7 @@ export default function CheckoutContent() {
       attachBooking(data.booking._id, data.booking.status);
       setFare(data.booking.fare);
       if (data.booking.fareBreakdown) setBookingBreakdown(data.booking.fareBreakdown);
+      setBookingCoupon(data.booking.coupon ?? null);
       const createdType = data.booking.fareBreakdown?.vehicleType || data.booking.vehicle?.type || vehicle;
       if (createdType) setVehicle(createdType);
       if (data.booking.pickupAddress) setPickup(data.booking.pickupAddress);
@@ -663,7 +736,6 @@ export default function CheckoutContent() {
 
   // One bootstrap only. A response from /my-active never takes over a booking
   // already created or restored by this page and never revives a terminal view.
-  const userId = userData?._id ? String(userData._id) : "";
   useEffect(() => {
     if (!userId || !restoreAllowed.current || currentBooking.current) return;
     const abort = new AbortController();
@@ -679,6 +751,7 @@ export default function CheckoutContent() {
         setPickup(booking.pickupAddress);
         setDrop(booking.dropAddress);
         if (booking.fareBreakdown) setBookingBreakdown(booking.fareBreakdown);
+        setBookingCoupon(booking.coupon ?? null);
         const resolvedType = booking.fareBreakdown?.vehicleType || booking.vehicle?.type;
         if (resolvedType) setVehicle(resolvedType);
       })
@@ -1100,6 +1173,7 @@ export default function CheckoutContent() {
                 ) : null}
               </div>
             )}
+            {bookingId && bookingCoupon && <CouponSavings coupon={bookingCoupon} total={effectiveFare} />}
             {computedBreakdown && (
               <OptionalDetails title="Fare breakdown" description={activeQuote?.estimatedRoute && !bookingId ? "Includes estimated route distance" : "See charges and discounts"}>
                 <div className="space-y-1.5 text-xs text-[var(--text-secondary)] font-medium pt-2">
@@ -1141,6 +1215,12 @@ export default function CheckoutContent() {
                     <div className="flex justify-between text-xs">
                       <span>Promotion</span>
                       <span>−₹{computedBreakdown.promoDiscount}</span>
+                    </div>
+                  )}
+                  {(bookingId ? bookingCoupon : activeQuote?.coupon) && (
+                    <div className="flex justify-between text-xs">
+                      <span>Coupon discount</span>
+                      <span>−₹{(bookingId ? bookingCoupon : activeQuote?.coupon)?.discountAmount}</span>
                     </div>
                   )}
                   {!!computedBreakdown.roundingAdjustment && (
@@ -1245,11 +1325,30 @@ export default function CheckoutContent() {
                       />
                     </OptionalDetails>
 
+                    {activeQuote && serviceMode === "passenger" && (
+                      <CheckoutCoupon
+                        key={couponKey}
+                        signedIn={Boolean(userId)}
+                        coupon={activeQuote.coupon}
+                        total={effectiveFare}
+                        pending={Boolean(currentCoupon?.pending)}
+                        disabled={loading}
+                        error={currentCoupon?.error || ""}
+                        notice={currentCoupon?.notice || ""}
+                        onSignIn={() => setShowAuthModal(true)}
+                        onApply={applyCoupon}
+                        onRemove={() => {
+                          setCouponState({ key: couponKey, notice: "Coupon removed. Your fare has been updated." });
+                          setBookingError(null);
+                        }}
+                      />
+                    )}
+
                     {/* Booking Confirmation CTA Button */}
                     <button
                       type="button"
                       onClick={() => handleCreateBooking()}
-                      disabled={loading || !activeQuote || !pickupLat || !dropLat}
+                      disabled={loading || currentCoupon?.pending || !activeQuote || !pickupLat || !dropLat}
                       className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[8px] bg-[var(--action-bg)] px-4 py-3 text-sm font-semibold text-[var(--action-fg)] hover:brightness-95 disabled:cursor-not-allowed disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-secondary)]"
                     >
                       {loading ? (

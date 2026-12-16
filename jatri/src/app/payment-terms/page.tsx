@@ -152,4 +152,7 @@ export default function PaymentTermsPage() {
   );
 }
 
-export const metadata = { title: "Payment and settlement terms" };
+export const metadata = {
+  title: "Payment and settlement terms",
+  description: "Read Jaatri’s payment terms, including fare collection, settlement, refunds and payment disputes.",
+};

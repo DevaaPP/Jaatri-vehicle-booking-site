@@ -1,5 +1,7 @@
 import { DEFAULT_VEHICLE_RATES, type IFareBreakdown, type VehicleRateConfig } from "./fareEngine";
 
+import type { AppliedCoupon } from "./coupons/pricing";
+
 export type FareRateTable = Record<string, VehicleRateConfig>;
 export const LOCAL_FLEET_LIMIT_KM = 100;
 const LOCAL = new Set(["scooty", "bike", "auto", "e-rickshaw", "mini", "car", "priority"]);
@@ -53,4 +55,5 @@ export interface BookingFareQuote {
   breakdown: IFareBreakdown;
   durationMinutes: number;
   estimatedRoute: boolean;
+  coupon?: AppliedCoupon;
 }
