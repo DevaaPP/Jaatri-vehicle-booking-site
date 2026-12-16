@@ -3,7 +3,7 @@
 import React, { useRef } from "react";
 import { X, Printer, CheckCircle2 } from "lucide-react";
 import { motion } from "framer-motion";
-import { BookingDetailsData } from "./TripDetailsModal";
+import type { BookingDetailsData } from "./TripDetailsModal";
 
 interface TripInvoiceModalProps {
   isOpen: boolean;
@@ -29,7 +29,14 @@ export default function TripInvoiceModal({
       })
     : new Date().toLocaleDateString("en-IN");
 
+  const coupon = booking.coupon;
+  const recordedTax = booking.fareBreakdown?.taxes;
   const grossFare = booking.fare || 0;
+  const noCharge = ["cancelled", "expired", "rejected"].includes(booking.status);
+  const receiptPaymentStatus = noCharge ? "No charge"
+    : booking.paymentStatus === "paid" ? "Paid"
+    : booking.paymentStatus === "cash" ? "Cash"
+    : "Payment not confirmed";
   // Passenger transport GST is 5% (inclusive in gross fare or added)
   // Taxable value = gross / 1.05
   const taxableValue = grossFare > 0 ? grossFare / 1.05 : 0;
@@ -37,9 +44,9 @@ export default function TripInvoiceModal({
   const cgst = totalGst / 2;
   const sgst = totalGst / 2;
 
-  const driverName = booking.driver?.name || "RideNow Partner";
+  const driverName = booking.driver?.name || (coupon ? "Jaatri partner" : "RideNow Partner");
   const vehicleModel = booking.vehicle?.vehicleModel || "Economy Vehicle";
-  const vehicleNumber = booking.vehicle?.number || "AS-01-COMMERCIAL";
+  const vehicleNumber = booking.vehicle?.number || (coupon ? "Not recorded" : "AS-01-COMMERCIAL");
 
   const handlePrint = () => {
     window.print();
@@ -58,7 +65,7 @@ export default function TripInvoiceModal({
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-[#A3E635]" />
             <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider font-mono">
-              Tax Invoice Preview • {invoiceNumber}
+              {coupon ? "Ride Receipt Preview" : "Tax Invoice Preview"} • {invoiceNumber}
             </h3>
           </div>
           <div className="flex items-center gap-2">
@@ -89,33 +96,37 @@ export default function TripInvoiceModal({
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-xl sm:text-2xl font-black tracking-tight font-sans">
-                  RideNow
+                  {coupon ? "Jaatri" : "RideNow"}
                 </span>
                 <span className="bg-zinc-950 text-white text-[9px] font-black uppercase px-1.5 py-0.5">
                   Mobility
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-600 font-medium mt-1 leading-relaxed">
-                RideNow Mobility Technologies Pvt. Ltd.<br />
-                G.S. Road, Christian Basti, Guwahati, Assam 781005<br />
-                GSTIN: <span className="font-mono font-bold text-zinc-900">18AABCR1234F1Z5</span> | State: Assam (18)<br />
-                CIN: U63090AS2026PTC021980
-              </p>
+              {!coupon && (
+                <p className="text-[11px] text-zinc-600 font-medium mt-1 leading-relaxed">
+                  RideNow Mobility Technologies Pvt. Ltd.<br />
+                  G.S. Road, Christian Basti, Guwahati, Assam 781005<br />
+                  GSTIN: <span className="font-mono font-bold text-zinc-900">18AABCR1234F1Z5</span> | State: Assam (18)<br />
+                  CIN: U63090AS2026PTC021980
+                </p>
+              )}
             </div>
 
             <div className="sm:text-right">
               <span className="inline-block bg-zinc-100 border border-zinc-900 px-3 py-1 text-xs font-black uppercase tracking-wider text-zinc-950">
-                TAX INVOICE
+                {coupon ? "RIDE RECEIPT" : "TAX INVOICE"}
               </span>
               <p className="text-xs font-mono font-bold mt-2 text-zinc-900">
-                Invoice No: {invoiceNumber}
+                {coupon ? "Receipt No:" : "Invoice No:"} {invoiceNumber}
               </p>
               <p className="text-xs text-zinc-600 mt-0.5">
                 Date: {invoiceDate}
               </p>
-              <p className="text-xs text-zinc-600">
-                SAC Code: <span className="font-mono font-bold text-zinc-900">996412</span>
-              </p>
+              {!coupon && (
+                <p className="text-xs text-zinc-600">
+                  SAC Code: <span className="font-mono font-bold text-zinc-900">996412</span>
+                </p>
+              )}
             </div>
           </div>
 
@@ -126,11 +137,13 @@ export default function TripInvoiceModal({
                 Billed To (Passenger)
               </p>
               <p className="font-bold text-zinc-900 text-sm">
-                Registered RideNow Rider
+                {coupon ? "Registered Jaatri rider" : "Registered RideNow Rider"}
               </p>
-              <p className="text-zinc-600 mt-0.5">
-                Place of Supply: Guwahati, Assam (18)
-              </p>
+              {!coupon && (
+                <p className="text-zinc-600 mt-0.5">
+                  Place of Supply: Guwahati, Assam (18)
+                </p>
+              )}
               <p className="text-zinc-600">
                 Booking ID: <span className="font-mono font-semibold">{booking._id}</span>
               </p>
@@ -180,6 +193,48 @@ export default function TripInvoiceModal({
 
           {/* Itemized Fare Table */}
           <div className="py-4">
+            {coupon ? (
+              <table className="w-full text-xs text-left">
+                <thead>
+                  <tr className="border-b-2 border-zinc-900 text-[10px] uppercase tracking-wider text-zinc-600">
+                    <th scope="col" className="py-2">Description</th>
+                    <th scope="col" className="py-2 text-right">Amount (₹)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-200">
+                  <tr>
+                    <th scope="row" className="py-2.5 font-semibold">Fare before coupon</th>
+                    <td className="py-2.5 text-right tabular-nums">₹{coupon.originalTotal.toFixed(2)}</td>
+                  </tr>
+                  {typeof recordedTax === "number" && (
+                    <tr className="text-zinc-600">
+                      <th scope="row" className="py-2 font-normal">Tax included before coupon</th>
+                      <td className="py-2 text-right tabular-nums">₹{recordedTax.toFixed(2)}</td>
+                    </tr>
+                  )}
+                  <tr>
+                    <th scope="row" className="py-2.5 pr-3 break-words font-semibold">
+                      Coupon credit ({coupon.code})
+                    </th>
+                    <td className="whitespace-nowrap py-2.5 text-right tabular-nums">−₹{coupon.discountAmount.toFixed(2)}</td>
+                  </tr>
+                  {!noCharge && Boolean(booking.tipAmount) && (
+                    <tr>
+                      <th scope="row" className="py-2.5 font-normal">Driver tip</th>
+                      <td className="py-2.5 text-right tabular-nums">₹{(booking.tipAmount ?? 0).toFixed(2)}</td>
+                    </tr>
+                  )}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t-2 border-zinc-950 font-bold text-sm">
+                    <th scope="row" className="py-3">{noCharge ? "Trip status" : booking.tipAmount ? "Fare after coupon, including tip" : "Fare after coupon"}</th>
+                    <td className="py-3 text-right tabular-nums">
+                      {noCharge ? "No charge" : `₹${(grossFare + (booking.tipAmount ?? 0)).toFixed(2)}`}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            ) : (
             <table className="w-full text-xs text-left">
               <thead>
                 <tr className="border-b-2 border-zinc-900 text-[10px] uppercase tracking-wider text-zinc-600">
@@ -241,6 +296,7 @@ export default function TripInvoiceModal({
                 </tr>
               </tfoot>
             </table>
+            )}
           </div>
 
           {/* Payment Status & Declaration */}
@@ -250,30 +306,38 @@ export default function TripInvoiceModal({
                 Payment Mode
               </p>
               <p className="font-black text-zinc-900 uppercase">
-                {booking.paymentStatus === "paid" ? "Online Payment (Confirmed)" : "Cash on Trip Completion"}
+                {coupon ? receiptPaymentStatus : booking.paymentStatus === "paid" ? "Online Payment (Confirmed)" : "Cash on Trip Completion"}
               </p>
             </div>
 
-            <div className="sm:text-right">
-              <div className="inline-flex items-center gap-1.5 text-emerald-700 font-bold bg-emerald-50 border border-emerald-300 px-2.5 py-1">
-                <CheckCircle2 size={13} />
-                <span>GST E-Invoice Generated</span>
+            {!coupon && (
+              <div className="sm:text-right">
+                <div className="inline-flex items-center gap-1.5 text-emerald-700 font-bold bg-emerald-50 border border-emerald-300 px-2.5 py-1">
+                  <CheckCircle2 size={13} />
+                  <span>GST E-Invoice Generated</span>
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           {/* Terms & Computer Generated Disclaimer */}
-          <div className="mt-6 pt-4 border-t border-zinc-200 text-[10px] text-zinc-500 space-y-1">
-            <p>
-              1. Passenger transport service is subject to 5% GST under Notification No. 11/2017-Central Tax (Rate) as amended.
+          {coupon ? (
+            <p className="mt-6 pt-4 border-t border-zinc-200 text-[10px] text-zinc-500">
+              This ride receipt is not a GST e-invoice.
             </p>
-            <p>
-              2. This is a computer-generated tax invoice and does not require a physical signature.
-            </p>
-            <p>
-              3. For queries or support, reach out to <span className="font-mono text-zinc-800">support@ridenow.in</span> quoting Invoice No. {invoiceNumber}.
-            </p>
-          </div>
+          ) : (
+            <div className="mt-6 pt-4 border-t border-zinc-200 text-[10px] text-zinc-500 space-y-1">
+              <p>
+                1. Passenger transport service is subject to 5% GST under Notification No. 11/2017-Central Tax (Rate) as amended.
+              </p>
+              <p>
+                2. This is a computer-generated tax invoice and does not require a physical signature.
+              </p>
+              <p>
+                3. For queries or support, reach out to <span className="font-mono text-zinc-800">support@ridenow.in</span> quoting Invoice No. {invoiceNumber}.
+              </p>
+            </div>
+          )}
         </div>
       </motion.div>
     </div>

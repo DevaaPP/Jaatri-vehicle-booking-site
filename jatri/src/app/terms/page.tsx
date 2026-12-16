@@ -114,4 +114,7 @@ export default function TermsAndConditionsPage() {
   );
 }
 
-export const metadata = { title: "Terms and conditions" };
+export const metadata = {
+  title: "Terms and conditions",
+  description: "Review the terms for using Jaatri, including account responsibilities, ride bookings, payments and cancellations.",
+};

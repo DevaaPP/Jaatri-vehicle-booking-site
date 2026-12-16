@@ -75,6 +75,11 @@ Unclassified anonymous page URLs return HTTP 404 instead of redirecting to the h
 
 ## 5. API Route Handlers
 
+### Admin Coupon API
+- `GET /api/admin/coupons` — Admin-only, non-cacheable list. Pass the returned `nextCursor` as `?cursor=` to load another page.
+- `POST /api/admin/coupons` — Create a draft with a normalized, immutable code. A draft never applies to a booking.
+- `PATCH /api/admin/coupons` — Update draft terms, publish or pause. Send the coupon `id` and latest `version`; reload on a conflict. Published terms remain immutable after pausing.
+
 ### Auth & User APIs
 - `POST /api/auth/[...nextauth]` — NextAuth v5 session handler.
 - `POST /api/auth/phone/send-otp` — Dispatches 6-digit OTP via WhatsApp Cloud API / SMS.

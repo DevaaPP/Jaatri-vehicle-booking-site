@@ -26,6 +26,13 @@ export interface BookingDetailsData {
   routeCoordinates?: [number, number][];
   routeDistanceKm?: number;
   fare: number;
+  fareBreakdown?: { taxes?: number; couponDiscount?: number };
+  coupon?: {
+    code: string;
+    title: string;
+    discountAmount: number;
+    originalTotal: number;
+  };
   status: string;
   paymentStatus?: string;
   tipAmount?: number;
@@ -94,6 +101,9 @@ export default function TripDetailsModal({
 
   if (!isOpen || !booking) return null;
 
+  const coupon = booking.coupon;
+  const recordedTax = booking.fareBreakdown?.taxes;
+  const noCharge = ["cancelled", "expired", "rejected"].includes(booking.status);
   const counterpartName = isVendor
     ? (booking.user?.name || "Customer")
     : (booking.driver?.name || "RideNow Partner");
@@ -352,7 +362,7 @@ export default function TripDetailsModal({
               className="flex-1 py-2 px-3 bg-[var(--action-bg)] text-[var(--action-fg)] hover:brightness-95 font-bold text-xs rounded-[8px] flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               <FileText size={14} />
-              <span>Tax Invoice</span>
+              <span>{coupon ? "Printable Receipt" : "Tax Invoice"}</span>
             </button>
           </div>
 
@@ -365,19 +375,45 @@ export default function TripDetailsModal({
                 exit={{ height: 0, opacity: 0 }}
                 className="overflow-hidden bg-[var(--surface-raised)] border-b border-[var(--border-default)] px-4 py-3 space-y-2 text-xs"
               >
-                <div className="flex justify-between text-[var(--text-secondary)]">
-                  <span>Trip Fare</span>
-                  <span>₹{(booking.fare * 0.952).toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-[var(--text-secondary)]">
-                  <span>5% GST (CGST 2.5% + SGST 2.5%)</span>
-                  <span>₹{(booking.fare * 0.048).toFixed(2)}</span>
-                </div>
+                {coupon ? (
+                  <>
+                    <div className="flex justify-between gap-2 text-[var(--text-secondary)]">
+                      <span>Fare before coupon</span>
+                      <span className="shrink-0 tabular-nums">₹{coupon.originalTotal.toFixed(2)}</span>
+                    </div>
+                    {typeof recordedTax === "number" && (
+                      <div className="flex justify-between gap-2 text-[var(--text-secondary)]">
+                        <span>Tax included before coupon</span>
+                        <span className="shrink-0 tabular-nums">₹{recordedTax.toFixed(2)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between gap-2 text-[var(--text-secondary)]">
+                      <span className="min-w-0 break-words">Coupon credit ({coupon.code})</span>
+                      <span className="shrink-0 tabular-nums">−₹{coupon.discountAmount.toFixed(2)}</span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex justify-between text-[var(--text-secondary)]">
+                      <span>Trip Fare</span>
+                      <span>₹{(booking.fare * 0.952).toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-[var(--text-secondary)]">
+                      <span>5% GST (CGST 2.5% + SGST 2.5%)</span>
+                      <span>₹{(booking.fare * 0.048).toFixed(2)}</span>
+                    </div>
+                  </>
+                )}
                 <div className="pt-2 border-t border-[var(--border-default)] flex justify-between font-bold text-[var(--text-primary)] text-sm">
-                  {["cancelled", "expired", "rejected"].includes(booking.status) ? (
+                  {noCharge ? (
                     <>
                       <span className="text-[var(--text-secondary)]">Trip Status</span>
                       <span className="capitalize text-[#E34222] dark:text-[#E06A50] font-bold">{booking.status} (No Charge)</span>
+                    </>
+                  ) : coupon ? (
+                    <>
+                      <span>Fare after coupon</span>
+                      <span>₹{booking.fare.toFixed(2)}</span>
                     </>
                   ) : (
                     <>

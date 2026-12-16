@@ -122,3 +122,9 @@ Implemented in [`walletLedger.ts`](file:///d:/git/RideNow/jatri/src/lib/walletLe
 3. If `platformDues` exceeds ₹300:
    - The driver is locked from toggling duty to `isOnline = true`.
    - Driver must click **"Settle Dues"** to pay via Razorpay/UPI before receiving new ride requests.
+
+### First-ride offers
+
+Admins save a draft, then publish or pause a time-limited, first-ride coupon from the Promotions section. There is no seeded offer, and checkout never applies an offer on the rider's behalf. A quote resolves active terms and applies whole-rupee credit only to the available platform fee, not to taxes, cancellation dues, or the driver's payout. Existing student and first-ride referral discounts do not stack. The offer is for passenger bookings; the booking account must have no past completed or current non-void booking and must pass ordinary phone verification.
+
+Creating the booking rechecks the terms and eligibility in the same Mongo transaction as an account-level redemption update and booking insert. A failed insert does not reserve the offer. A cancelled, expired, or unfulfilled booking can release its eligibility on a later attempt; a completed trip cannot. The saved baseline price, code, and credit are immutable for the ride. The rider pays the discounted booking total; the legacy and versioned vendor paths preserve the corresponding pre-credit earnings. Coupon online payments reconcile only a captured, INR, exact-amount order bound to the booking. A payment that arrives after the booking becomes terminal requires the usual operational reconciliation and cannot reactivate that booking.

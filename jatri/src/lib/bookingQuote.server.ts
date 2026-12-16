@@ -6,6 +6,9 @@ import { getAuthoritativeRoadDistance } from "@/lib/valhalla";
 import { getStudentMonthlyStatus } from "@/lib/studentDiscountEngine";
 import { evaluateReferralDiscountForBooking } from "@/lib/referralEngine";
 
+import { applyCouponToBreakdown, CouponUnavailable } from "@/lib/coupons/pricing";
+import { quoteFirstRideCoupon } from "@/lib/coupons/redemption.server";
+
 export const MAX_OUTSTANDING_THRESHOLD = 150;
 
 export class FareQuoteError extends Error {
@@ -126,6 +129,18 @@ export async function getBookingQuote(input: RouteInput, userId: string, user: F
 
   const durationMinutes = Math.max(5, duration || breakdown.timeMinutes);
   breakdown.timeMinutes = durationMinutes;
-  const quote: BookingFareQuote = { breakdown, durationMinutes, estimatedRoute };
+  let coupon;
+  if (input.couponCode !== undefined && input.couponCode !== null && input.couponCode !== "") {
+    try {
+      coupon = await quoteFirstRideCoupon(input, userId, breakdown);
+    } catch (error) {
+      if (error instanceof CouponUnavailable) throw new FareQuoteError(error.message, 409, { code: error.code });
+      throw error;
+    }
+  }
+  const quote: BookingFareQuote = {
+    breakdown: coupon ? applyCouponToBreakdown(breakdown, coupon) : breakdown,
+    durationMinutes, estimatedRoute, ...(coupon ? { coupon } : {}),
+  };
   return { quote, distance, routeCoordinates };
 }

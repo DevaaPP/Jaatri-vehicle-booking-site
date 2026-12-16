@@ -164,6 +164,7 @@ export interface IBooking extends Document {
     taxRate?: number;
     roundingAdjustment?: number;
     promoDiscount?: number;
+    couponDiscount?: number;
     discount: number;
     isStudentDiscountApplied?: boolean;
     studentDiscount?: number;
@@ -172,6 +173,7 @@ export interface IBooking extends Document {
     totalFare: number;
     cancellationDues?: number;
   };
+  coupon?: { code: string; title: string; discountAmount: number; originalTotal: number };
   cancellationDuesIncluded?: number;
   studentDiscountReserved?: boolean;
   studentDiscountFinalized?: boolean;
@@ -494,6 +496,7 @@ partnerAmount: {
       taxRate: { type: Number },
       roundingAdjustment: { type: Number },
       promoDiscount: { type: Number },
+      couponDiscount: { type: Number },
       discount: { type: Number },
       isStudentDiscountApplied: { type: Boolean, default: false },
       studentDiscount: { type: Number, default: 0 },
@@ -501,6 +504,15 @@ partnerAmount: {
       referralDiscount: { type: Number, default: 0 },
       totalFare: { type: Number },
       cancellationDues: { type: Number, default: 0 },
+    },
+    coupon: {
+      type: new Schema({
+        code: { type: String, required: true },
+        title: { type: String, required: true },
+        discountAmount: { type: Number, required: true, min: 1 },
+        originalTotal: { type: Number, required: true, min: 2 },
+      }, { _id: false }),
+      immutable: true,
     },
     cancellationDuesIncluded: { type: Number, default: 0 },
     studentDiscountReserved: { type: Boolean, default: false },

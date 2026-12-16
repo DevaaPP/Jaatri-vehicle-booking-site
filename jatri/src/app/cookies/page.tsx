@@ -126,4 +126,7 @@ export default function CookiePolicyPage() {
   );
 }
 
-export const metadata = { title: "Cookie policy" };
+export const metadata = {
+  title: "Cookie policy",
+  description: "Learn how Jaatri uses cookies and browser storage, and how to manage cookie preferences.",
+};

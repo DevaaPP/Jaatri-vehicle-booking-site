@@ -168,4 +168,7 @@ export default function PrivacyPolicyPage() {
   );
 }
 
-export const metadata = { title: "Privacy policy" };
+export const metadata = {
+  title: "Privacy policy",
+  description: "Find out what information Jaatri collects when you use the service, why it is used and how to exercise your privacy choices.",
+};

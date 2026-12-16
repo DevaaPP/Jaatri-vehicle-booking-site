@@ -12,9 +12,13 @@ import { settleCompletedRidePayment } from "@/lib/settlePayment";
 import { createPaymentOrder, verifyPayment } from "@/lib/paymentService";
 import { confirmRideWalletPayment } from "@/lib/rideWalletPayment";
 
-vi.mock("@/lib/razorpay", () => ({ default: { orders: {
-  create: async ({ amount }: { amount: number }) => ({ amount, id: "fixtureGateway_" + new Types.ObjectId(), currency: "INR" }),
-} } }));
+const gatewayCaptures = vi.hoisted(() => new Map<string, unknown>());
+vi.mock("@/lib/razorpay", () => ({ default: {
+  orders: {
+    create: async ({ amount }: { amount: number }) => ({ amount, id: "fixtureGateway_" + new Types.ObjectId(), currency: "INR" }),
+  },
+  payments: { fetch: async (id: string) => gatewayCaptures.get(id) },
+} }));
 
 const uri = process.env.VENDOR_FARE_FIXTURE_MONGO;
 if (uri && !/^mongodb:\/\/127\.0\.0\.1:\d+\/vendor_fare_fixture\?replicaSet=jafare$/.test(uri)) {
@@ -142,4 +146,41 @@ it("two rides settling simultaneously retain both credits on the same vendor wal
   const b = await makeRide(driver, null);
   expect((await Promise.all([settleCompletedRidePayment(a._id), settleCompletedRidePayment(b._id)])).every(r => r.success)).toBe(true);
   expect(await Wallet.findOne({ userId: driver }).lean()).toMatchObject({ balance: 331, platformDues: 0, totalCommission: 34 });
+});
+
+it("commits a captured coupon order once and retains pre-discount legacy driver earnings", async () => {
+  const driver = await makeDriver(0);
+  const { _id, user } = await makeRide(driver, null, "awaiting_payment");
+  // A fixture represents the quote/booking transaction having already frozen this fare.
+  await Booking.collection.updateOne({ _id }, {
+    $set: { fare: 190, adminCommission: 20, partnerAmount: 170, cancellationDuesIncluded: 0,
+      coupon: { code: "HELLO", title: "Welcome", originalTotal: 200, discountAmount: 10 } },
+    $unset: { vendorFareSplit: "" },
+  });
+  const args = { bookingId: String(_id), userId: String(user) };
+  const paid = await createPaymentOrder(args);
+  expect(paid.amount).toBe(19000);
+  expect(await Payment.findById(_id).lean()).toMatchObject({ orderId: paid.orderId, rideFare: 190, platformRevenue: 20, driverEarnings: 170 });
+  const paymentId = "fixtureCoupon_" + new Types.ObjectId();
+  const secret = "disposable-coupon-fixture";
+  vi.stubEnv("RAZORPAY_KEY_SECRET", secret);
+  const signature = createHmac("sha256", secret).update(`${paid.orderId}|${paymentId}`).digest("hex");
+  gatewayCaptures.set(paymentId, { id: paymentId, order_id: paid.orderId, currency: "INR", status: "captured", amount: 20000 });
+  const verifyArgs = { ...args, orderId: paid.orderId, paymentId, signature };
+  await expect(verifyPayment(verifyArgs)).rejects.toThrow(/not been captured/);
+  expect(await Booking.findById(_id).lean()).toMatchObject({ paymentStatus: "pending" });
+
+  gatewayCaptures.set(paymentId, { id: paymentId, order_id: paid.orderId, currency: "INR", status: "captured", amount: 19000 });
+  try {
+    const results = await Promise.all([verifyPayment(verifyArgs), verifyPayment(verifyArgs)]);
+    expect(results.filter(result => !result.isDuplicate)).toHaveLength(1);
+    expect(await Booking.findById(_id).lean()).toMatchObject({ status: "confirmed", paymentStatus: "paid", adminCommission: 20, partnerAmount: 170 });
+    expect(await Payment.countDocuments({ booking: _id, status: "success", transactionId: paymentId })).toBe(1);
+
+    await Booking.collection.updateOne({ _id }, { $set: { status: "completed" } });
+    expect((await settleCompletedRidePayment(_id)).success).toBe(true);
+    expect(await Wallet.findOne({ userId: driver }).lean()).toMatchObject({ balance: 170 });
+  } finally {
+    gatewayCaptures.delete(paymentId);
+  }
 });

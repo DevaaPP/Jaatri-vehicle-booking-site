@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { ArrowUpRight, ClipboardList, GraduationCap, IndianRupee, ShieldAlert, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, ClipboardList, GraduationCap, IndianRupee, ShieldAlert, TicketPercent, Wallet, type LucideIcon } from "lucide-react";
 import styles from "./admin-ui.module.css";
 
 export const adminTools = [
   { key: "pricing", title: "Fare rules", description: "Update vehicle tariffs, tax and distance limits.", icon: IndianRupee },
+  { key: "coupons", title: "Coupons", description: "Draft and publish first-ride offers for new riders.", icon: TicketPercent },
   { key: "students", title: "Student reviews", description: "Review enrollment evidence and decide applications.", icon: GraduationCap },
   { key: "safety", title: "Safety incidents", description: "Triage reports without clearing an active alert.", icon: ShieldAlert },
   { key: "withdrawals", title: "Withdrawals", description: "Check payout status without exposing bank details.", icon: Wallet },

@@ -1,5 +1,5 @@
 import { auth } from "@/auth";
-import { PUBLIC_SITE_ORIGIN, PUBLIC_SITE_TITLE, PUBLIC_SITE_DESCRIPTION } from "@/lib/publicSite";
+import { PUBLIC_SITE_ORIGIN, PUBLIC_SITE_TITLE, PUBLIC_SITE_DESCRIPTION, PUBLIC_SITE_PREVIEW } from "@/lib/publicSite";
 import type { Metadata, Viewport } from "next";
 import { Inter, DM_Serif_Display, Outfit } from "next/font/google";
 import "./globals.css";
@@ -49,17 +49,6 @@ export const metadata: Metadata = {
     template: "%s | Jaatri",
   },
   description: PUBLIC_SITE_DESCRIPTION,
-  keywords: [
-    "Jaatri",
-    "যাত্ৰী",
-    "cab booking",
-    "auto rickshaw",
-    "bike taxi",
-    "goods delivery",
-    "vehicle booking India",
-    "smart cab platform",
-    "RideNow",
-  ],
   authors: [{ name: "Jaatri Mobility Technologies" }],
   creator: "Jaatri",
   publisher: "Jaatri",
@@ -73,24 +62,14 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_IN",
-    url: PUBLIC_SITE_ORIGIN,
+    url: "./",
     siteName: "Jaatri",
-    title: PUBLIC_SITE_TITLE,
-    description: PUBLIC_SITE_DESCRIPTION,
-    images: [
-      {
-        url: "/logojatri.png",
-        width: 800,
-        height: 400,
-        alt: "Jaatri Smart Vehicle Booking",
-      },
-    ],
+    // Next.js uses each page's resolved title and description when these are omitted.
+    images: [PUBLIC_SITE_PREVIEW],
   },
   twitter: {
     card: "summary_large_image",
-    title: PUBLIC_SITE_TITLE,
-    description: PUBLIC_SITE_DESCRIPTION,
-    images: ["/logojatri.png"],
+    images: [{ url: PUBLIC_SITE_PREVIEW.url, alt: PUBLIC_SITE_PREVIEW.alt }],
   },
   robots: {
     index: true,
