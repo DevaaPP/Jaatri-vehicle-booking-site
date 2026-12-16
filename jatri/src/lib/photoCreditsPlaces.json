@@ -1,41 +1,5 @@
 [
   {
-    "file": "/hero/luit-morning-desktop.webp",
-    "title": "Misty morning on the Luit River, Majuli",
-    "author": "Shikhers",
-    "license": "CC BY-SA 4.0",
-    "source": "https://commons.wikimedia.org/wiki/File:Misty_Morning_at_Luit.jpg",
-    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-    "description": "Cropped and resized for desktop, then encoded as WebP."
-  },
-  {
-    "file": "/hero/luit-morning-mobile.webp",
-    "title": "Misty morning on the Luit River, Majuli",
-    "author": "Shikhers",
-    "license": "CC BY-SA 4.0",
-    "source": "https://commons.wikimedia.org/wiki/File:Misty_Morning_at_Luit.jpg",
-    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-    "description": "Cropped and resized for mobile, then encoded as WebP."
-  },
-  {
-    "file": "/hero/brahmaputra-night-desktop.webp",
-    "title": "The Brahmaputra River at night, Assam",
-    "author": "Hemchandra Mili, Dergaon",
-    "license": "CC0 1.0",
-    "source": "https://commons.wikimedia.org/wiki/File:Night_view_of_the_Brahmaputra_River,_Assam.jpg",
-    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "description": "Cropped and resized for desktop, then encoded as WebP."
-  },
-  {
-    "file": "/hero/brahmaputra-night-mobile.webp",
-    "title": "The Brahmaputra River at night, Assam",
-    "author": "Hemchandra Mili, Dergaon",
-    "license": "CC0 1.0",
-    "source": "https://commons.wikimedia.org/wiki/File:Night_view_of_the_Brahmaputra_River,_Assam.jpg",
-    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "description": "Cropped and resized for mobile, then encoded as WebP."
-  },
-  {
     "file": "/mobile-home/dest_guwahati.webp",
     "title": "The Brahmaputra at Guwahati",
     "author": "VINOYBLOG",

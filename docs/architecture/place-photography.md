@@ -1,6 +1,10 @@
 # Travel photography
 
-These local WebP assets are cropped and resized from real Wikimedia Commons photographs. The source pages describe the place or subject; the visible fleet and service images illustrate vehicle categories rather than specific Jaatri vehicles or partners. The Tata Ace photo is illustrative and was taken outside Northeast India. Creative Commons licenses in the table apply to the respective photos and their WebP adaptations, not the app code.
+The travel photo assets listed below are cropped and resized from real Wikimedia Commons photographs. The source pages describe the place or subject; the visible fleet and service images illustrate vehicle categories rather than specific Jaatri vehicles or partners. The Tata Ace photo is illustrative and was taken outside Northeast India. Creative Commons licenses in the table apply to the respective photos and their WebP adaptations, not the app code.
+
+## Generated hero illustrations
+
+The homepage displays two original AI-generated, Assam-inspired scenes rather than photographs of specific locations: a daylight drive through green tea valleys in light mode and a blue-hour drive through layered forest hills in dark mode. Each uses its own desktop and mobile WebP crop (`/hero/assam-morning-*.webp` and `/hero/assam-blue-hour-*.webp`). The mobile illustration is decorative; the desktop caption gives regional context rather than identifying a particular road or landmark. These assets do not show Jaatri vehicles or an identified pickup point.
 
 ## Photos in use
 
@@ -8,10 +12,6 @@ The public credits page lists these sources once per original photo.
 
 | Public asset | Scene | Photographer | License | Wikimedia Commons |
 | --- | --- | --- | --- | --- |
-| `/hero/luit-morning-desktop.webp` | Misty morning on the Luit River, Majuli | Shikhers | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Original photo](https://commons.wikimedia.org/wiki/File:Misty_Morning_at_Luit.jpg) |
-| `/hero/luit-morning-mobile.webp` | Misty morning on the Luit River, Majuli | Shikhers | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Original photo](https://commons.wikimedia.org/wiki/File:Misty_Morning_at_Luit.jpg) |
-| `/hero/brahmaputra-night-desktop.webp` | The Brahmaputra River at night, Assam | Hemchandra Mili, Dergaon | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Original photo](https://commons.wikimedia.org/wiki/File:Night_view_of_the_Brahmaputra_River,_Assam.jpg) |
-| `/hero/brahmaputra-night-mobile.webp` | The Brahmaputra River at night, Assam | Hemchandra Mili, Dergaon | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Original photo](https://commons.wikimedia.org/wiki/File:Night_view_of_the_Brahmaputra_River,_Assam.jpg) |
 | `/mobile-home/dest_guwahati.webp` | The Brahmaputra at Guwahati | VINOYBLOG | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Original photo](https://commons.wikimedia.org/wiki/File:River_Brahmaputra,_Guwahati,_Assam,_India.jpg) |
 | `/mobile-home/dest_majuli.webp` | Luhit River, Majuli | Joli Rumi | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Original photo](https://commons.wikimedia.org/wiki/File:Sunrise_at_Luhit_River,_Majuli,_Assam.jpg) |
 | `/mobile-home/dest_kaziranga.webp` | One-horned rhinoceros at Kaziranga National Park | BhuyanBhaskar | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Original photo](https://commons.wikimedia.org/wiki/File:The_one-horned_rhinoceros_of_Kaziranga_National_Park.jpg) |
@@ -27,6 +27,10 @@ Preserved here for attribution and provenance. These images are no longer shown 
 
 | Public asset | Scene | Photographer | License | Wikimedia Commons |
 | --- | --- | --- | --- | --- |
+| `/hero/luit-morning-desktop.webp` | Misty morning on the Luit River, Majuli | Shikhers | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Original photo](https://commons.wikimedia.org/wiki/File:Misty_Morning_at_Luit.jpg) |
+| `/hero/luit-morning-mobile.webp` | Misty morning on the Luit River, Majuli | Shikhers | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Original photo](https://commons.wikimedia.org/wiki/File:Misty_Morning_at_Luit.jpg) |
+| `/hero/brahmaputra-night-desktop.webp` | The Brahmaputra River at night, Assam | Hemchandra Mili, Dergaon | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Original photo](https://commons.wikimedia.org/wiki/File:Night_view_of_the_Brahmaputra_River,_Assam.jpg) |
+| `/hero/brahmaputra-night-mobile.webp` | The Brahmaputra River at night, Assam | Hemchandra Mili, Dergaon | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Original photo](https://commons.wikimedia.org/wiki/File:Night_view_of_the_Brahmaputra_River,_Assam.jpg) |
 | `/mobile-home/hero_landscape.webp` | Saraighat Bridge at sunset, Assam | Shivshant Tripathi | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Original photo](https://commons.wikimedia.org/wiki/File:Sunset_at_Saraighat_Bridge.jpg) |
 | `/mobile-home/hero_landscape_dark.webp` | Twilight over the Brahmaputra, Guwahati | Srabanti.basak | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Original photo](https://commons.wikimedia.org/wiki/File:Sunset_from_the_bank_of_Brahmaputra.jpg) |
 | `/mobile-home/jaatri-car-rides.webp` | Toyota Glanza hatchback | Agratsa | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Original photo](https://commons.wikimedia.org/wiki/File:Toyota_Glanza_(front).jpg) |

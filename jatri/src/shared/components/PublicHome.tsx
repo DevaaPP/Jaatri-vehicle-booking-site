@@ -71,8 +71,8 @@ export default function PublicHome() {
             <div className={styles.artStamp} lang="as">নমস্কাৰ</div>
           </div>
           <figcaption>
-            <span className={styles.dayLocation}><MapPin size={16} aria-hidden /><LocalizedText id="landing.heroLocationDay" fallback="Luit River, Majuli" /></span>
-            <span className={styles.nightLocation}><MapPin size={16} aria-hidden /><LocalizedText id="landing.heroLocationNight" fallback="Brahmaputra River" /></span>
+            <span className={styles.dayLocation}><MapPin size={16} aria-hidden /><LocalizedText id="landing.heroLocationDay" fallback="Morning in Assam" /></span>
+            <span className={styles.nightLocation}><MapPin size={16} aria-hidden /><LocalizedText id="landing.heroLocationNight" fallback="Blue hour in Assam" /></span>
             <small><LocalizedText id="landing.assam" fallback="Assam, India" /></small>
           </figcaption>
         </figure>

@@ -274,10 +274,10 @@
 
 /* Use the resolved app theme so system and explicit theme settings agree. */
 .artImage {
-  background: #dceeea url("/hero/luit-morning-desktop.webp") center / cover no-repeat;
+  background: #dceeea url("/hero/assam-morning-desktop.webp") center / cover no-repeat;
 }
 :global(.dark) .artImage {
-  background: var(--midnight) url("/hero/brahmaputra-night-desktop.webp") center / cover no-repeat;
+  background: var(--midnight) url("/hero/assam-blue-hour-desktop.webp") center / cover no-repeat;
 }
 .heroArt figcaption .nightLocation,
 :global(.dark) .heroArt figcaption .dayLocation { display: none; }
