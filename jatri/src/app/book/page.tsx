@@ -19,7 +19,7 @@ import {
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useState, useEffect, useRef, useMemo, useId, useTransition } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useId, useTransition, useCallback, useSyncExternalStore } from "react";
 import nextDynamic from "next/dynamic";
 import { useSelector } from "react-redux";
 import { useSession } from "next-auth/react";
@@ -50,6 +50,18 @@ import DriverPreferenceSelector from "@/features/booking/components/DriverPrefer
 import SmartRideAssistantModal from "@/features/booking/components/SmartRideAssistantModal";
 import { DriverPreference } from "@/lib/safetyMatching";
 import TripVehicleChooser from "@/features/booking/components/TripVehicleChooser";
+
+// Use the same breakpoint as the layout and choose the map only after hydration.
+const DESKTOP_MAP_VIEWPORT = "(min-width: 48rem)";
+function getMobileMapViewport() {
+  return !window.matchMedia(DESKTOP_MAP_VIEWPORT).matches;
+}
+function subscribeMapViewport(onChange: () => void) {
+  const viewport = window.matchMedia(DESKTOP_MAP_VIEWPORT);
+  viewport.addEventListener("change", onChange);
+  return () => viewport.removeEventListener("change", onChange);
+}
+const noMapOnServer = () => null;
 
 const RouteMap = nextDynamic(() => import("@/features/maps/components/RouteMap"), { ssr: false });
 
@@ -180,6 +192,9 @@ export default function BookPage() {
   const [showFareReceipt, setShowFareReceipt] = useState(false);
   const [mobileSheetState, setMobileSheetState] = useState<"down" | "half" | "up">("up");
   const sheetGesture = useRef<{ y: number; time: number } | null>(null);
+  const mobileSheetRef = useRef<HTMLDivElement>(null);
+  const sheetPreviousTop = useRef<number | null>(null);
+  const sheetAnimation = useRef<Animation | null>(null);
   const sheetControlRef = useRef<HTMLButtonElement>(null);
   const sheetDetailsRef = useRef<HTMLDivElement>(null);
   const editRouteButtonRef = useRef<HTMLButtonElement>(null);
@@ -208,20 +223,37 @@ export default function BookPage() {
     setIsEditingRoute(false);
   };
 
+  useLayoutEffect(() => {
+    const sheet = mobileSheetRef.current;
+    const oldTop = sheetPreviousTop.current;
+    sheetPreviousTop.current = null;
+    sheetAnimation.current?.cancel();
+    sheetAnimation.current = null;
+    if (!sheet || oldTop === null || prefersReducedMotion) return;
+    // Apply the new layout once; move the already-laid-out sheet on the compositor.
+    const delta = oldTop - sheet.getBoundingClientRect().top;
+    if (Math.abs(delta) < 1) return;
+    const animation = sheet.animate(
+      [{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }],
+      { duration: 260, easing: "cubic-bezier(.2, .72, .25, 1)" },
+    );
+    sheetAnimation.current = animation;
+    return () => animation.cancel();
+  }, [mobileSheetState, prefersReducedMotion]);
+
   const changeMobileSheet = (next: "down" | "half" | "up") => {
+    if (next === mobileSheetState) return;
+    sheetPreviousTop.current = prefersReducedMotion
+      ? null
+      : mobileSheetRef.current?.getBoundingClientRect().top ?? null;
     if (next === "down" && sheetDetailsRef.current?.contains(document.activeElement)) {
       sheetControlRef.current?.focus({ preventScroll: true });
     }
     setMobileSheetState(next);
   };
-  const [isMobile, setIsMobile] = useState(false);
-
-  useEffect(() => {
-    const checkMobile = () => setIsMobile(typeof window !== "undefined" && window.innerWidth < 768);
-    checkMobile();
-    window.addEventListener("resize", checkMobile);
-    return () => window.removeEventListener("resize", checkMobile);
-  }, []);
+  const mobileMapViewport = useSyncExternalStore<boolean | null>(
+    subscribeMapViewport, getMobileMapViewport, noMapOnServer,
+  );
 
   /* ── STUDENT MODE STATE ── */
   const [isStudent, setIsStudent] = useState<boolean>(false);
@@ -352,13 +384,13 @@ export default function BookPage() {
   const [locationStatus, setLocationStatus] = useState("");
   useEffect(() => () => pickupLocationRequest.current?.abort(), []);
 
-  const stopPickupLocation = () => {
+  const stopPickupLocation = useCallback(() => {
     pickupLocationRequest.current?.abort();
     pickupLocationRequest.current = null;
     setLocating(false);
     setLocationError(null);
     setLocationStatus("");
-  };
+  }, []);
   const [recentDestinations, setRecentDestinations] = useState<RecentLocation[]>([]);
   const [vehicles,  setVehicles]  = useState<any[]>([]);
 
@@ -715,13 +747,13 @@ export default function BookPage() {
     };
   }, []);
 
-  const cancelAddressSearch = (key: string) => {
+  const cancelAddressSearch = useCallback((key: string) => {
     clearTimeout(searchDebounceRef.current[key]);
     addressRequests.current[key]?.abort();
     delete addressRequests.current[key];
     if (key === "pickup") setIsSearchingPickup(false);
     else if (key === "drop") setIsSearchingDrop(false);
-  };
+  }, []);
 
   const debouncedSearchAddress = (
     key: string,
@@ -972,11 +1004,11 @@ export default function BookPage() {
     }
   };
 
-  const openMapSelection = (mode: "none" | "pickup" | "drop") => {
+  const openMapSelection = useCallback((mode: "none" | "pickup" | "drop") => {
     if (mode === "pickup") stopPickupLocation();
     if (mode !== "none") cancelAddressSearch(mode);
     setMapSelectionMode(mode);
-  };
+  }, [cancelAddressSearch, stopPickupLocation]);
 
   const resetAllTripData = () => {
     stopPickupLocation();
@@ -2285,7 +2317,7 @@ export default function BookPage() {
           ? "fixed inset-0 z-40 bg-[var(--background)]"
           : "w-full md:w-1/2 flex-1 h-full relative z-0 bg-[var(--background)]"
       }`}>
-        <RouteMap
+        {mobileMapViewport === false && <RouteMap
           pickup={pickup}
           drop={drop}
           pickupCoords={memoizedPickupCoords}
@@ -2303,7 +2335,7 @@ export default function BookPage() {
           selectionMode={mapSelectionMode}
           onSelectionModeChange={openMapSelection}
           onConfirmPinSelection={handleConfirmPinSelection}
-        />
+        />}
       </div>
 
       {/* ══ 3. MOBILE INTERFACE (< md) ══ */}
@@ -2311,7 +2343,7 @@ export default function BookPage() {
         {/* Fullscreen Map when user is picking location pin on mobile */}
         {mapSelectionMode !== "none" ? (
           <div className="fixed inset-0 z-40 bg-[var(--background)]">
-            <RouteMap
+            {mobileMapViewport === true && <RouteMap
               pickup={pickup}
               drop={drop}
               pickupCoords={memoizedPickupCoords}
@@ -2329,7 +2361,7 @@ export default function BookPage() {
               selectionMode={mapSelectionMode}
               onSelectionModeChange={openMapSelection}
               onConfirmPinSelection={handleConfirmPinSelection}
-            />
+            />}
           </div>
         ) : !hasRoute && !isEditingRoute ? (
           /* Mobile Search & Map when route is NOT set */
@@ -2358,7 +2390,7 @@ export default function BookPage() {
               {renderLocationInputs()}
             </div>
             <div className="flex-1 relative z-0 bg-[var(--background)]">
-              <RouteMap
+              {mobileMapViewport === true && <RouteMap
                 pickup={pickup}
                 drop={drop}
                 pickupCoords={memoizedPickupCoords}
@@ -2376,7 +2408,7 @@ export default function BookPage() {
                 selectionMode={mapSelectionMode}
                 onSelectionModeChange={openMapSelection}
                 onConfirmPinSelection={handleConfirmPinSelection}
-              />
+              />}
             </div>
           </div>
         ) : (
@@ -2397,7 +2429,7 @@ export default function BookPage() {
 
             {/* Stable Fullscreen Map: NEVER changes container height during gestures */}
             <div className="absolute inset-0 z-0 bg-[var(--background)]">
-              <RouteMap
+              {mobileMapViewport === true && <RouteMap
                 pickup={pickup}
                 drop={drop}
                 pickupCoords={memoizedPickupCoords}
@@ -2417,17 +2449,15 @@ export default function BookPage() {
                 selectionMode={mapSelectionMode}
                 onSelectionModeChange={openMapSelection}
                 onConfirmPinSelection={handleConfirmPinSelection}
-              />
+              />}
             </div>
 
             {/* Header and confirmation are outside the scroll region, so they never cover focused options. */}
             <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col justify-end">
-              <motion.div
-                animate={{
-                  height: mobileSheetState === "up" ? "88dvh" : mobileSheetState === "down" ? 64 : "65dvh",
-                }}
-                transition={prefersReducedMotion ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 36 }}
-                className="pointer-events-auto flex flex-col overflow-hidden rounded-t-[26px] bg-[var(--surface-raised)] shadow-[0_-8px_30px_rgba(0,0,0,0.14)]"
+              <div
+                ref={mobileSheetRef}
+                style={{ height: mobileSheetState === "up" ? "88dvh" : mobileSheetState === "down" ? 64 : "65dvh" }}
+                className="booking-mobile-sheet pointer-events-auto relative flex flex-col rounded-t-[26px] bg-[var(--surface-raised)] shadow-[0_-8px_30px_rgba(0,0,0,0.14)]"
               >
                 <div
                   className="flex shrink-0 touch-none items-center justify-between gap-1 px-3 pt-1.5"
@@ -2504,7 +2534,7 @@ export default function BookPage() {
                   </div>
                   {!isEditingRoute && renderTripAction()}
                 </div>
-              </motion.div>
+              </div>
             </div>
           </div>
         )}

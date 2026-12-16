@@ -77,6 +77,8 @@ try {
       await page.goto(origin + "/book?" + route, { waitUntil: "domcontentloaded" });
       const chooser = page.getByRole("region", { name: "Choose a trip" });
       await chooser.waitFor();
+      await page.locator("canvas.maplibregl-canvas").first().waitFor();
+      assert.equal(await page.locator("canvas.maplibregl-canvas").count(), 1, "only the map for the current breakpoint is mounted");
       const selected = chooser.getByRole("radio", { checked: true });
       const previous = await selected.getAttribute("value");
       assert.equal(await chooser.locator("[data-selection-pill]").count(), 1);

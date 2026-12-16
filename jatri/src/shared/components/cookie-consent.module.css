@@ -65,8 +65,12 @@
   background: var(--action-bg);
 }
 
+.toggle:dir(rtl) {
+  --cookie-toggle-shift: -100%;
+}
+
 .toggle input:checked + .track::after {
-  inset-inline-start: calc(100% - 21px);
+  transform: translateX(var(--cookie-toggle-shift, 100%));
   background: var(--action-fg);
 }
 
@@ -82,7 +86,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .toggle .track { transition: background-color 150ms ease, border-color 150ms ease; }
-  .toggle .track::after { transition: inset-inline-start 160ms cubic-bezier(.2, .72, .25, 1); }
+  .toggle .track::after { transition: transform 160ms cubic-bezier(.2, .72, .25, 1); }
   .expanded .preferences,
   .customize:not([hidden]) { animation: preferences-reveal 170ms cubic-bezier(.2, .72, .25, 1); }
 

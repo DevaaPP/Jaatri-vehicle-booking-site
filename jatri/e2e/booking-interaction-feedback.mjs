@@ -82,11 +82,14 @@ try {
       await restoreSheet.tap();
       await chooser.waitFor();
       assert.equal(await restoreSheet.count(), 0);
-      await page.waitForFunction((expected) => {
+      await page.waitForFunction(() => {
+        const sheet = document.querySelector('.booking-mobile-sheet');
         const hiddenIcon = document.querySelector('.booking-sheet-glyph[data-visible="false"]');
-        return hiddenIcon && getComputedStyle(hiddenIcon).filter === expected &&
-          getComputedStyle(hiddenIcon).opacity === "0";
-      }, reducedMotion === "reduce" ? "none" : "blur(2px)");
+        return sheet?.getAnimations().length === 0 && hiddenIcon &&
+          getComputedStyle(hiddenIcon).filter === "none" && getComputedStyle(hiddenIcon).opacity === "0";
+      });
+      const sheet = page.locator(".booking-mobile-sheet:visible");
+      assert.ok(Math.abs((await sheet.boundingBox()).height - 780 * 0.88) < 1, "expanded sheet settles at 88dvh");
 
       const edit = page.getByRole("button", { name: "Edit route" });
       await edit.focus();

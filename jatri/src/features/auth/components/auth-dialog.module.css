@@ -11,7 +11,15 @@
   display: grid;
   place-items: center;
   padding: max(.8rem, env(safe-area-inset-top)) max(.8rem, env(safe-area-inset-right)) max(.8rem, env(safe-area-inset-bottom)) max(.8rem, env(safe-area-inset-left));
+}
+
+/* Fade the backdrop on its own layer without repainting the panel or page. */
+.overlay::before {
+  content: "";
+  position: absolute;
+  inset: 0;
   background: rgb(14 25 43 / 66%);
+  pointer-events: none;
 }
 
 .phoneOverlay { z-index: 120; }
@@ -217,7 +225,7 @@
 
 /* Keep arrival and step transitions decorative: focus and inputs are available immediately. */
 @media (prefers-reduced-motion: no-preference) {
-  .overlay { animation: auth-backdrop-in 160ms ease-out; }
+  .overlay::before { animation: auth-backdrop-in 160ms ease-out; }
   .dialog { animation: auth-panel-in 230ms cubic-bezier(.2, .72, .25, 1); }
   .step { animation: auth-step-in 180ms cubic-bezier(.2, .72, .25, 1); }
 
@@ -231,8 +239,8 @@
   :is(.close, .primary, .secondary, .passwordToggle):active:not(:disabled) { scale: .985; }
 
   @keyframes auth-backdrop-in {
-    from { background-color: rgb(14 25 43 / 0%); }
-    to { background-color: rgb(14 25 43 / 66%); }
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
   @keyframes auth-panel-in {
     from { opacity: .88; transform: translateY(12px) scale(.99); }
