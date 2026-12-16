@@ -16,13 +16,13 @@ export default function LanguageSelector({
 
   if (variant === "footer") {
     return (
-      <div role="group" aria-label="Site language" className={`flex flex-wrap items-center gap-1 ${className}`}>
+      <div role="group" aria-label="Site language" className={`relative isolate flex flex-wrap items-center gap-1 ${className}`}>
         <Globe size={14} aria-hidden="true" className="text-[#c4d7df]" />
         <GlidingSelection>
         {SUPPORTED_LANGUAGES.map((item) => (
           <button key={item.code} type="button" aria-pressed={item.code === language} lang={item.code}
             onClick={() => setLanguage(item.code)}
-            className="relative isolate min-h-11 min-w-11 rounded-full px-2 text-xs font-semibold text-[#e8f2ef] underline-offset-4 hover:underline focus-visible:outline-white aria-pressed:underline">
+            className="relative min-h-11 min-w-11 rounded-full px-2 text-xs font-semibold text-[#e8f2ef] underline-offset-4 hover:underline focus-visible:outline-white aria-pressed:underline">
             <SelectionPill active={item.code === language} className="bg-[#365671]" />
             {item.nativeName}
           </button>

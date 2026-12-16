@@ -517,7 +517,7 @@ export default function PartnerWalletPage() {
                 </p>
               </div>
 
-              <div role="group" aria-label="Filter ledger entries" className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 rounded-lg border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-1">
+              <div role="group" aria-label="Filter ledger entries" className="relative isolate flex min-w-0 max-w-full flex-wrap items-center gap-1.5 rounded-lg border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-1">
                 <GlidingSelection>
                 {(
                   [
@@ -532,9 +532,9 @@ export default function PartnerWalletPage() {
                     key={tab.id}
                     type="button" aria-pressed={activeFilter === tab.id}
                     onClick={() => setActiveFilter(tab.id)}
-                    className={`relative isolate min-h-11 px-3 rounded-full text-xs font-bold transition cursor-pointer ${
+                    className={`relative min-h-11 px-3 rounded-full text-xs font-bold transition cursor-pointer ${
                       activeFilter === tab.id
-                        ?  "text-white underline underline-offset-4"
+                        ? "text-white underline underline-offset-4"
                         : "text-[var(--text-secondary)] hover:text-[var(--midnight)] dark:hover:text-[var(--ice)]"
                     }`}
                   >

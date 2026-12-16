@@ -485,7 +485,7 @@ export default function WalletPage() {
               </p>
             </div>
 
-            <div role="group" aria-label="Filter transactions" className="flex flex-wrap items-center gap-1 bg-white/80 dark:bg-[#263d54] border border-[var(--border-default)] p-1 rounded-[8px] self-start sm:self-auto">
+            <div role="group" aria-label="Filter transactions" className="relative isolate flex flex-wrap items-center gap-1 bg-white/80 dark:bg-[#263d54] border border-[var(--border-default)] p-1 rounded-[8px] self-start sm:self-auto">
               <GlidingSelection>
               {[
                 { id: "all", label: t("common.all", "All") },
@@ -497,7 +497,7 @@ export default function WalletPage() {
                   key={tab.id}
                   type="button" aria-pressed={activeFilter === tab.id}
                   onClick={() => setActiveFilter(tab.id as any)}
-                  className={`relative isolate min-h-11 px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+                  className={`relative min-h-11 px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
                     activeFilter === tab.id
                       ? "text-white underline underline-offset-4"
                       : "text-[var(--text-secondary)] hover:text-[#142238] dark:hover:text-[#f3f8f6]"

@@ -63,7 +63,7 @@ export default function TripVehicleChooser({
         </p>
       ) : (
         <>
-          <fieldset id={`${groupId}-options`} className="m-0 min-w-0 space-y-0.5 p-0">
+          <fieldset id={`${groupId}-options`} className="relative isolate m-0 min-w-0 space-y-0.5 p-0">
             <legend className="sr-only">{title}</legend>
             <GlidingSelection>
             {displayed.map((v) => {
@@ -89,7 +89,7 @@ export default function TripVehicleChooser({
               return (
                 <label
                   key={v.id}
-                  className={`relative isolate grid min-h-[88px] grid-cols-[clamp(3.1rem,15vw,4.45rem)_minmax(0,1fr)_auto] items-center gap-x-2 rounded-2xl px-2.5 py-2 [scroll-margin-block:0.5rem] sm:gap-x-3 sm:px-2.5 ${
+                  className={`relative grid min-h-[88px] grid-cols-[clamp(3.1rem,15vw,4.45rem)_minmax(0,1fr)_auto] items-center gap-x-2 rounded-2xl px-2.5 py-2 [scroll-margin-block:0.5rem] sm:gap-x-3 sm:px-2.5 ${
                     !available
                       ? "opacity-80"
                       : checked

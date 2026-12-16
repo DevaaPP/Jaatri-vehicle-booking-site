@@ -9,7 +9,7 @@ export function GlidingSelection({ children }: { children: ReactNode }) {
   return <LayoutGroup id={groupId}>{children}</LayoutGroup>;
 }
 
-/** Place inside a relative, isolated option. Its native selected state still owns semantics. */
+/** Use a relative, isolated group and relative options so the pill stays under all labels. */
 export function SelectionPill({
   active,
   className = "bg-[var(--surface-subtle)]",

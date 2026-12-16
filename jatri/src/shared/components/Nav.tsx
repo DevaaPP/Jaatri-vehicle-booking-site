@@ -18,6 +18,7 @@ import {
   Car,
   Loader2,
   Settings as SettingsIcon,
+  Bell,
 } from "lucide-react";
 import AuthModal from "@/features/auth/components/AuthModal";
 import { useDispatch, useSelector } from "react-redux";
@@ -27,7 +28,6 @@ import { setUserData } from "@/redux/userSlice";
 import { useSignOut } from "@/shared/hooks/useSignOut";
 import axios from "axios";
 import LanguageSelector from "./LanguageSelector";
-import NotificationToggle from "./NotificationToggle";
 import ThemeToggle from "./ThemeToggle";
 import AccessibleDialog from "./AccessibleDialog";
 import { LocalizedText, useTranslation } from "@/context/LanguageContext";
@@ -342,9 +342,8 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
               </Link>
             )}
 
-            {/* Desktop Notification, Language & Theme controls */}
+            {/* Desktop Language & Theme controls */}
             <div className="hidden lg:flex items-center gap-2">
-              <NotificationToggle />
               <ThemeToggle variant="pill" />
               <LanguageSelector variant="pill" />
             </div>
@@ -402,8 +401,6 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
 
             {/* MOBILE HEADER RIGHT CONTROLS */}
             <div className="lg:hidden flex items-center gap-1.5">
-              <NotificationToggle variant="circular" />
-
               {/* MOBILE QUICK SIGN IN / PROFILE BUTTON */}
               {currentUser ? (
                 <button
@@ -732,6 +729,16 @@ function UberProfileDropdown({
           <span>Settings</span>
           <ChevronRight size={16} className="ml-auto text-zinc-400 dark:text-zinc-600" />
         </button>
+
+        <Link
+          href="/settings#trip-notifications"
+          onClick={onClose}
+          className="flex min-h-11 w-full items-center gap-3 rounded-xl px-2 py-3 text-left transition hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] dark:hover:bg-[#263d54]"
+        >
+          <Bell size={18} aria-hidden="true" className="text-zinc-600 dark:text-[#b3cbd1]" />
+          <span>Trip notifications</span>
+          <ChevronRight size={16} aria-hidden="true" className="ml-auto text-[var(--text-secondary)]" />
+        </Link>
 
         {userData?.role !== "vendor" ? (
           <button

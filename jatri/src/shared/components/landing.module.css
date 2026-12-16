@@ -85,8 +85,8 @@
   border-radius: 12px;
   background: var(--surface-raised);
 }
-.bookingModes { display: flex; gap: 4px; margin-bottom: 8px; }
-.bookingModes button { position: relative; isolation: isolate; display: flex; min-height: 44px; align-items: center; justify-content: center; gap: 7px; padding: 0 13px; font-weight: 660; font-size: 13px; color: var(--text-secondary); border-radius: 999px; cursor: pointer; }
+.bookingModes { position: relative; isolation: isolate; display: flex; gap: 4px; margin-bottom: 8px; }
+.bookingModes button { position: relative; display: flex; min-height: 44px; align-items: center; justify-content: center; gap: 7px; padding: 0 13px; font-weight: 660; font-size: 13px; color: var(--text-secondary); border-radius: 999px; cursor: pointer; }
 .bookingModes button[aria-pressed=true] { color: var(--text-primary); }
 .bookingModes button:hover { color: var(--text-primary); text-decoration: underline; text-underline-offset: .23em; }
 .bookingFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }

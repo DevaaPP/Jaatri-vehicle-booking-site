@@ -16,10 +16,10 @@ export default function ScheduleRidePicker({
   bookingMode, onModeChange, scheduledTime, onTimeChange, minScheduledTime,
 }: ScheduleRidePickerProps) {
   const dateId = useId();
-  const option = "relative isolate flex min-h-11 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-semibold text-[var(--text-secondary)] aria-pressed:text-[var(--text-primary)] hover:underline underline-offset-4";
+  const option = "relative flex min-h-11 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-semibold text-[var(--text-secondary)] aria-pressed:text-[var(--text-primary)] hover:underline underline-offset-4";
   return (
     <div className="rounded-[10px] border border-[var(--border-default)] p-2">
-      <div role="group" aria-label="Pickup timing" className="grid grid-cols-2 gap-1 rounded-full bg-[var(--surface-subtle)] p-1">
+      <div role="group" aria-label="Pickup timing" className="relative isolate grid grid-cols-2 gap-1 rounded-full bg-[var(--surface-subtle)] p-1">
         <GlidingSelection>
         <button type="button" aria-pressed={bookingMode === "now"} onClick={() => onModeChange("now")} className={option}>
           <SelectionPill active={bookingMode === "now"} className="bg-[var(--surface-raised)] ring-1 ring-inset ring-[var(--border-interactive)]" />

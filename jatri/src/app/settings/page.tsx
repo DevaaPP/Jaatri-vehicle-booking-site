@@ -18,6 +18,7 @@ import {
   FileText,
   Eye,
   Smartphone,
+  Bell,
   Globe,
   HeartHandshake,
   CreditCard,
@@ -54,7 +55,8 @@ export default function SettingsPage() {
   const { data: session, status: sessionStatus } = useSession();
   const { theme, resolvedTheme, setTheme } = useTheme();
   const { language, setLanguage, t } = useTranslation();
-  const { isSupported, isSubscribed, subscribe, unsubscribe } = usePushNotifications();
+  const { isSupported, isSubscribed, permission, loading: pushLoading, subscribe, unsubscribe } = usePushNotifications();
+  const [pushNotice, setPushNotice] = useState("");
 
   const [mounted, setMounted] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -386,10 +388,42 @@ export default function SettingsPage() {
               subtitle="Manage the data you share with us"
               onClick={() => setActiveModal("privacy")}
             />
+            <div id="trip-notifications" tabIndex={-1} className="flex scroll-mt-32 items-start gap-3.5 p-3.5 sm:p-4">
+              <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--surface-subtle)] text-[var(--text-primary)]">
+                <Bell size={17} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-sm font-semibold leading-tight">Trip notifications</h3>
+                <p id="trip-notifications-description" className="mt-0.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+                  {!mounted ? "Checking availability…"
+                    : !isSupported ? "Push alerts aren’t available in this browser."
+                    : permission === "denied" ? "Allow notifications in your browser’s site settings to turn on alerts."
+                    : "Get a push alert when your driver arrives or your trip status changes."}
+                </p>
+                <p role="status" className={pushLoading || pushNotice ? "mt-1 text-xs text-[var(--text-secondary)]" : "sr-only"}>
+                  {pushLoading ? "Updating trip notifications…" : pushNotice}
+                </p>
+              </div>
+              <GlidingSwitch
+                aria-label="Push alerts for trips"
+                aria-describedby="trip-notifications-description"
+                aria-busy={pushLoading || undefined}
+                checked={isSubscribed}
+                disabled={!mounted || !isSupported || pushLoading || (permission === "denied" && !isSubscribed)}
+                onClick={async () => {
+                  setPushNotice("");
+                  const enabled = !isSubscribed;
+                  const changed = enabled ? await subscribe() : await unsubscribe();
+                  setPushNotice(changed
+                    ? (enabled ? "Trip notifications are on." : "Trip notifications are off.")
+                    : "No change made. Check your browser permission or try again.");
+                }}
+              />
+            </div>
             <SettingRow
               icon={Smartphone}
               title="Communication"
-              subtitle="Choose your preferred contact methods and notification settings"
+              subtitle="Manage WhatsApp and SMS preferences"
               onClick={() => setActiveModal("communication")}
             />
           </div>
@@ -697,15 +731,6 @@ export default function SettingsPage() {
                 <div>
                   <ModalHeader title="Communication Channels" onClose={() => setActiveModal(null)} />
                   <div className="space-y-3 mb-4">
-                    <ToggleOption
-                      title="Push Notifications"
-                      description="Instant alerts when driver arrives or trip status updates"
-                      checked={isSubscribed}
-                      onChange={async () => {
-                        if (isSubscribed) await unsubscribe();
-                        else await subscribe();
-                      }}
-                    />
                     <ToggleOption
                       title="WhatsApp Trip Alerts"
                       description="Receive booking confirmation and tracking links on WhatsApp"

@@ -863,7 +863,7 @@ export default function RouteMap({
   };
 
   const renderPinChoices = () => (
-    <div role="group" aria-label="Choose which point to pin" className="inline-grid min-w-0 grid-cols-2 items-center gap-0.5 rounded-full bg-[var(--surface-subtle)] p-0.5">
+    <div role="group" aria-label="Choose which point to pin" className="relative isolate inline-grid min-w-0 grid-cols-2 items-center gap-0.5 rounded-full bg-[var(--surface-subtle)] p-0.5">
       <GlidingSelection>
         {(["pickup", "drop"] as const).map((mode) => (
           <button
@@ -875,7 +875,7 @@ export default function RouteMap({
               setActivePinMode(mode);
               onSelectionModeChange?.(mode);
             }}
-            className="relative isolate flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-full px-2 text-center text-xs font-semibold text-[var(--text-primary)] underline-offset-4 hover:underline aria-pressed:underline"
+            className="relative flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-full px-2 text-center text-xs font-semibold text-[var(--text-primary)] underline-offset-4 hover:underline aria-pressed:underline"
           >
             <SelectionPill active={activePinMode === mode} className="bg-[var(--surface-raised)] ring-1 ring-inset ring-[var(--border-interactive)]" />
             <span aria-hidden="true" className={`size-2 shrink-0 ${mode === "pickup" ? "rounded-full bg-[var(--text-primary)]" : "bg-[var(--brand-primary)]"}`} />
@@ -1008,85 +1008,82 @@ export default function RouteMap({
         )}
       </AnimatePresence>
 
-      {/* ── TOP CONFIRMATION BANNER WHEN IN CENTRAL PIN MODE ── */}
-      <AnimatePresence>
-        {activePinMode && !unavailable && (
-          <motion.div
-            initial={{ opacity: 0, y: -16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -16 }}
-            className="absolute top-4 left-4 right-4 md:left-auto md:right-4 md:w-96 z-[2000] bg-[var(--surface-raised)] border border-[var(--border-interactive)] rounded-[12px] shadow-2xl p-4 flex flex-col gap-3 isolate"
-            style={{ zIndex: 2000 }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              {renderPinChoices()}
-              <button
-                type="button"
-                onClick={handleCancelPin}
-                className="size-11 shrink-0 rounded-[8px] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] border border-[var(--border-interactive)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition flex items-center justify-center cursor-pointer"
-                aria-label="Cancel pin selection"
-              >
-                <X size={14} />
-              </button>
-            </div>
+      {/* Remove the editor immediately on close so its controls never overlap the normal picker. */}
+      {activePinMode && !unavailable && (
+        <motion.div
+          initial={{ opacity: 0, y: -16 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="absolute top-4 left-4 right-4 md:left-auto md:right-4 md:w-96 z-[2000] bg-[var(--surface-raised)] border border-[var(--border-interactive)] rounded-[12px] shadow-2xl p-4 flex flex-col gap-3 isolate"
+          style={{ zIndex: 2000 }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            {renderPinChoices()}
+            <button
+              type="button"
+              onClick={handleCancelPin}
+              className="size-11 shrink-0 rounded-[8px] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] border border-[var(--border-interactive)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition flex items-center justify-center cursor-pointer"
+              aria-label="Cancel pin selection"
+            >
+              <X size={14} />
+            </button>
+          </div>
 
-            <p className="text-xs text-[var(--text-secondary)]">
-              Move the map or use the arrow keys to set your {activePinMode === "pickup" ? "pickup" : "drop-off"}.
-            </p>
-            <div className="bg-[var(--surface)] rounded-[8px] p-2.5 border border-[var(--border-interactive)] flex items-start gap-2 shadow-xs">
-              <MapPin size={15} className={`shrink-0 mt-0.5 ${activePinMode === "pickup" ? "text-[var(--accent-ink)]" : "text-[var(--brand-primary)]"}`} />
-              <div className="flex-1 min-w-0" role="status">
-                {isPinGeocoding ? (
-                  <div className="flex items-center gap-2 text-[var(--text-secondary)] text-xs">
-                    <Loader2 size={13} className="animate-spin text-[var(--accent-ink)]" />
-                    <span>Resolving address...</span>
-                  </div>
-                ) : (
-                  <p className="text-xs font-semibold text-[var(--text-primary)] leading-snug line-clamp-2">
-                    {pinAddress || "Move map to choose location"}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {(() => {
-              const isConfirmDisabled =
-                isPinGeocoding ||
-                isMapMoving ||
-                !pinAddress ||
-                pinAddress.trim() === "" ||
-                pinAddress === "Move map to choose location" ||
-                pinAddress.includes("Moving map") ||
-                pinAddress.includes("Resolving address");
-
-              return (
-                <div className="flex items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={handleConfirmPin}
-                    disabled={isConfirmDisabled}
-                    className={`min-h-11 flex-1 py-2.5 px-2.5 rounded-[8px] text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${
-                      isConfirmDisabled
-                        ? "bg-[var(--surface-subtle)] text-[var(--text-secondary)] cursor-not-allowed shadow-none"
-                        : "bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] active:scale-95"
-                    }`}
-                  >
-                    <Check size={14} />
-                    <span>Confirm Location</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleCancelPin}
-                    className="min-h-11 py-2.5 px-2.5 rounded-[8px] border border-[var(--border-interactive)] text-xs font-semibold bg-[var(--surface)] text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition cursor-pointer"
-                  >
-                    Cancel
-                  </button>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Move the map or use the arrow keys to set your {activePinMode === "pickup" ? "pickup" : "drop-off"}.
+          </p>
+          <div className="bg-[var(--surface)] rounded-[8px] p-2.5 border border-[var(--border-interactive)] flex items-start gap-2 shadow-xs">
+            <MapPin size={15} className={`shrink-0 mt-0.5 ${activePinMode === "pickup" ? "text-[var(--accent-ink)]" : "text-[var(--brand-primary)]"}`} />
+            <div className="flex-1 min-w-0" role="status">
+              {isPinGeocoding ? (
+                <div className="flex items-center gap-2 text-[var(--text-secondary)] text-xs">
+                  <Loader2 size={13} className="animate-spin text-[var(--accent-ink)]" />
+                  <span>Resolving address...</span>
                 </div>
-              );
-            })()}
-          </motion.div>
-        )}
-      </AnimatePresence>
+              ) : (
+                <p className="text-xs font-semibold text-[var(--text-primary)] leading-snug line-clamp-2">
+                  {pinAddress || "Move map to choose location"}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {(() => {
+            const isConfirmDisabled =
+              isPinGeocoding ||
+              isMapMoving ||
+              !pinAddress ||
+              pinAddress.trim() === "" ||
+              pinAddress === "Move map to choose location" ||
+              pinAddress.includes("Moving map") ||
+              pinAddress.includes("Resolving address");
+
+            return (
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleConfirmPin}
+                  disabled={isConfirmDisabled}
+                  className={`min-h-11 flex-1 py-2.5 px-2.5 rounded-[8px] text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${
+                    isConfirmDisabled
+                      ? "bg-[var(--surface-subtle)] text-[var(--text-secondary)] cursor-not-allowed shadow-none"
+                      : "bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] active:scale-95"
+                  }`}
+                >
+                  <Check size={14} />
+                  <span>Confirm Location</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCancelPin}
+                  className="min-h-11 py-2.5 px-2.5 rounded-[8px] border border-[var(--border-interactive)] text-xs font-semibold bg-[var(--surface)] text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            );
+          })()}
+        </motion.div>
+      )}
 
       {/* ── TOP RIGHT MAP CONTROLS & ROUTE ETA PILL (WHEN NOT IN PIN MODE) ── */}
       {!activePinMode && !unavailable && (

@@ -1822,7 +1822,7 @@ export default function BookPage() {
   const renderRideSelection = () => (
     <div className="space-y-3">
       <GlidingSelection>
-        <div role="group" aria-label="Trip type" className="inline-flex max-w-full gap-1 rounded-full bg-[var(--surface-subtle)] p-1">
+        <div role="group" aria-label="Trip type" className="relative isolate inline-flex max-w-full gap-1 rounded-full bg-[var(--surface-subtle)] p-1">
           <button
             type="button"
             aria-pressed={serviceMode === "passenger"}
@@ -1830,7 +1830,7 @@ export default function BookPage() {
               setServiceMode("passenger");
               if (vehicle === "loading" || vehicle === "truck") setVehicle("car");
             }}
-            className="relative isolate flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-[var(--text-secondary)] aria-pressed:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
+            className="relative flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-[var(--text-secondary)] aria-pressed:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
           >
             <SelectionPill active={serviceMode === "passenger"} className="bg-[var(--surface-raised)]" />
             <Car size={16} aria-hidden="true" />
@@ -1843,7 +1843,7 @@ export default function BookPage() {
               setServiceMode("logistics");
               if (vehicle !== "loading" && vehicle !== "truck") setVehicle("loading");
             }}
-            className="relative isolate flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-[var(--text-secondary)] aria-pressed:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
+            className="relative flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-[var(--text-secondary)] aria-pressed:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
           >
             <SelectionPill active={serviceMode === "logistics"} className="bg-[var(--surface-raised)]" />
             <Package size={16} aria-hidden="true" />
@@ -2065,17 +2065,17 @@ export default function BookPage() {
           <div>
             <p className="mb-1 text-xs font-semibold text-[var(--text-secondary)]">Cargo type</p>
             <GlidingSelection>
-              <div role="group" aria-label="Cargo type" className="flex flex-wrap gap-1.5">
+              <div role="group" aria-label="Cargo type" className="relative isolate flex flex-wrap gap-1.5">
                 {["Boxes & Cartons", "Furniture & Home", "Commercial Goods", "Machinery & Parts"].map((type) => (
                   <button
                     key={type}
                     type="button"
                     onClick={() => setCargoType(type)}
                     aria-pressed={cargoType === type}
-                    className={`relative isolate min-h-11 rounded-lg border px-2.5 py-1 text-xs font-semibold ${
+                    className={`relative min-h-11 rounded-lg border px-2.5 py-1 text-xs font-semibold ${
                       cargoType === type
                         ? "text-[var(--text-primary)] border-[var(--text-primary)]"
-                        : "bg-[var(--surface-raised)] text-[var(--text-secondary)] border-[var(--border-default)] hover:bg-[var(--surface-subtle)]"
+                        : "text-[var(--text-secondary)] border-[var(--border-default)] hover:border-[var(--border-interactive)]"
                     }`}
                   >
                     <SelectionPill active={cargoType === type} />

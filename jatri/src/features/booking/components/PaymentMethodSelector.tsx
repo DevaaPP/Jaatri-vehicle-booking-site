@@ -74,7 +74,7 @@ export default function PaymentMethodSelector({
           <input type="checkbox" checked={useWallet} onChange={(event) => onToggleWallet(event.currentTarget.checked)} className="size-5 shrink-0 accent-[var(--brand-primary)]" />
         </label>
       )}
-      <div className="grid gap-1.5">
+      <div className="relative isolate grid gap-1.5">
         <GlidingSelection>
         {methods.map(({ id, icon: Icon, title, hint, pressed, disabled }) => (
           <button
@@ -86,7 +86,7 @@ export default function PaymentMethodSelector({
               if (id === "wallet") onToggleWallet?.(true);
               onSelect(id);
             }}
-            className={`relative isolate flex min-h-14 items-center gap-2.5 rounded-[8px] border border-[var(--border-default)] px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-pressed:border-[var(--text-primary)] disabled:cursor-not-allowed disabled:bg-[var(--surface-subtle)] ${!singleSelectedMethod && pressed ? "bg-[var(--surface-subtle)]" : ""}`}
+            className={`relative flex min-h-14 items-center gap-2.5 rounded-[8px] border border-[var(--border-default)] px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-pressed:border-[var(--text-primary)] disabled:cursor-not-allowed disabled:bg-[var(--surface-subtle)] ${!singleSelectedMethod && pressed ? "bg-[var(--surface-subtle)]" : ""}`}
           >
             <SelectionPill active={singleSelectedMethod && pressed} />
             <span className="grid size-9 shrink-0 place-items-center rounded-[8px] bg-[var(--surface)]">
