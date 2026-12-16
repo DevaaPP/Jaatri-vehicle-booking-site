@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, Shield, UserRoundCheck, Users } from "lucide-react";
+import { GlidingSelection, SelectionPill } from "@/shared/components/GlidingSelection";
 import type { DriverPreference } from "@/lib/safetyMatching";
 
 interface DriverPreferenceSelectorProps {
@@ -35,15 +36,17 @@ export default function DriverPreferenceSelector({
             : "Limited availability for verified women drivers"}
         </p>
       )}
-      <div className="mt-2 grid gap-2">
+      <div className="relative isolate mt-2 grid gap-2 rounded-[8px] bg-[var(--surface-raised)]">
+        <GlidingSelection>
         {choices.map(({ id, name, hint, icon: Icon }) => (
           <button
             key={id}
             type="button"
             aria-pressed={value === id}
             onClick={() => onChange(id)}
-            className="flex min-h-14 items-center gap-2.5 rounded-[8px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-2.5 text-left hover:bg-[var(--surface-subtle)] aria-pressed:border-[var(--text-primary)] aria-pressed:bg-[var(--surface-subtle)]"
+            className="relative flex min-h-14 items-center gap-2.5 rounded-[8px] border border-[var(--border-default)] p-2.5 text-left hover:bg-[var(--surface-subtle)] aria-pressed:border-[var(--text-primary)]"
           >
+            <SelectionPill active={value === id} />
             <Icon size={17} aria-hidden="true" className="shrink-0" />
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-semibold">{name}</span>
@@ -56,6 +59,7 @@ export default function DriverPreferenceSelector({
             )}
           </button>
         ))}
+        </GlidingSelection>
       </div>
     </fieldset>
   );

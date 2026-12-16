@@ -7,6 +7,7 @@ import { ArrowRight, CalendarDays, Car, Crosshair, LoaderCircle, MapPin, Package
 import { useRouter } from "next/navigation";
 import { useTranslation } from "@/context/LanguageContext";
 import styles from "./landing.module.css";
+import { GlidingSelection, SelectionPill } from "./GlidingSelection";
 
 type Field = "pickup" | "drop";
 type Point = { lat: number; lng: number };
@@ -178,8 +179,16 @@ export default function LandingBooking() {
   return (
     <form ref={form} className={styles.booking} onSubmit={submit} aria-label={t("landing.plan", "Plan your journey")}>
       <div className={styles.bookingModes} role="group" aria-label={t("landing.serviceType", "Service type")}>
-        <button type="button" aria-pressed={mode === "ride"} onClick={() => setMode("ride")}><Car size={18} aria-hidden />{t("landing.ride", "Ride")}</button>
-        <button type="button" aria-pressed={mode === "cargo"} onClick={() => setMode("cargo")}><Package size={17} aria-hidden />{t("landing.cargo", "Cargo")}</button>
+        <GlidingSelection>
+          <button type="button" aria-pressed={mode === "ride"} onClick={() => setMode("ride")}>
+            <SelectionPill active={mode === "ride"} />
+            <Car size={18} aria-hidden />{t("landing.ride", "Ride")}
+          </button>
+          <button type="button" aria-pressed={mode === "cargo"} onClick={() => setMode("cargo")}>
+            <SelectionPill active={mode === "cargo"} />
+            <Package size={17} aria-hidden />{t("landing.cargo", "Cargo")}
+          </button>
+        </GlidingSelection>
       </div>
       <div className={styles.bookingFields}>
         {fields.map((field) => {

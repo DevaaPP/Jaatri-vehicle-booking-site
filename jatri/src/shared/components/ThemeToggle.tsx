@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { Sun, Moon, Laptop, ChevronDown, Check, X } from "lucide-react";
 import { useTheme, type Theme } from "@/context/ThemeContext";
 import AccessibleDialog from "./AccessibleDialog";
+import { GlidingSelection, SelectionPill } from "./GlidingSelection";
 
 const options = [
   { id: "system", label: "Auto (Device)", icon: Laptop },
@@ -22,13 +23,16 @@ export default function ThemeToggle({
 
   if (variant === "footer") {
     return (
-      <div role="group" aria-label="Appearance" className={`inline-flex max-w-full flex-wrap items-center gap-1 rounded-lg border border-[#607f90] bg-[#101c2f] p-1 ${className}`}>
+      <div role="group" aria-label="Appearance" className={`relative isolate inline-flex max-w-full flex-wrap items-center gap-1 rounded-lg border border-[#607f90] bg-[#101c2f] p-1 ${className}`}>
+        <GlidingSelection>
         {options.map(({ id, label, icon: Icon }) => (
           <button key={id} type="button" aria-pressed={id === theme} onClick={() => setTheme(id)}
-            className="flex min-h-8 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold text-[#e8f2ef] hover:bg-[#263d54] aria-pressed:bg-[#365671]">
+            className="relative flex min-h-11 items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold text-[#e8f2ef] underline-offset-4 hover:underline aria-pressed:underline">
+            <SelectionPill active={id === theme} className="bg-[#365671]" />
             <Icon size={13} aria-hidden="true" /><span>{label}</span>
           </button>
         ))}
+        </GlidingSelection>
       </div>
     );
   }

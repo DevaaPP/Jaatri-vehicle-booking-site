@@ -1,5 +1,7 @@
 "use client";
 
+import { GlidingSwitch } from "@/shared/components/GlidingSelection";
+
 
 
 import { useEffect, useState } from "react";
@@ -861,15 +863,8 @@ export default function ProfilePage() {
                   <p className="text-[11px] text-[var(--text-secondary)]">Allow family members to ride using organizer's payment</p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={handleToggleCentralBilling}
-                role="switch" aria-checked={Boolean(family?.sharedPaymentEnabled)} aria-label="Centralized family billing"
-                disabled={!family || updatingBilling} aria-busy={updatingBilling}
-                className={`w-11 h-6 rounded-full transition-colors flex items-center p-0.5 cursor-pointer ${family?.sharedPaymentEnabled ? "bg-[#142238] dark:bg-[#365671] justify-end" : "bg-[#b3c8ca] dark:bg-[#435e76] justify-start"}`}
-              >
-                <div className="w-5 h-5 rounded-full bg-white shadow-md" />
-              </button>
+              <GlidingSwitch checked={Boolean(family?.sharedPaymentEnabled)} onClick={handleToggleCentralBilling} aria-label="Centralized family billing"
+                disabled={!family || updatingBilling} aria-busy={updatingBilling} />
             </div>
 
             {familyError && <p role="alert" className="text-sm font-semibold">{familyError}</p>}

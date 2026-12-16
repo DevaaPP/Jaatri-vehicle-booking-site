@@ -1,6 +1,7 @@
 "use client";
 
 import { Banknote, Check, CreditCard, Wallet } from "lucide-react";
+import { GlidingSelection, SelectionPill } from "@/shared/components/GlidingSelection";
 
 export type PaymentMethodType = "cash" | "wallet" | "online" | "razorpay";
 
@@ -57,6 +58,7 @@ export default function PaymentMethodSelector({
       disabled: false,
     },
   ] as const;
+  const singleSelectedMethod = methods.filter(method => method.pressed).length === 1;
 
   return (
     <fieldset className="m-0 min-w-0 rounded-[12px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-3 sm:p-4">
@@ -72,7 +74,8 @@ export default function PaymentMethodSelector({
           <input type="checkbox" checked={useWallet} onChange={(event) => onToggleWallet(event.currentTarget.checked)} className="size-5 shrink-0 accent-[var(--brand-primary)]" />
         </label>
       )}
-      <div className="grid gap-1.5">
+      <div className="relative isolate grid gap-1.5">
+        <GlidingSelection>
         {methods.map(({ id, icon: Icon, title, hint, pressed, disabled }) => (
           <button
             key={id}
@@ -83,8 +86,9 @@ export default function PaymentMethodSelector({
               if (id === "wallet") onToggleWallet?.(true);
               onSelect(id);
             }}
-            className="flex min-h-14 items-center gap-2.5 rounded-[8px] border border-[var(--border-default)] px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-pressed:border-[var(--text-primary)] aria-pressed:bg-[var(--surface-subtle)] disabled:cursor-not-allowed disabled:bg-[var(--surface-subtle)]"
+            className={`relative flex min-h-14 items-center gap-2.5 rounded-[8px] border border-[var(--border-default)] px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-pressed:border-[var(--text-primary)] disabled:cursor-not-allowed disabled:bg-[var(--surface-subtle)] ${!singleSelectedMethod && pressed ? "bg-[var(--surface-subtle)]" : ""}`}
           >
+            <SelectionPill active={singleSelectedMethod && pressed} />
             <span className="grid size-9 shrink-0 place-items-center rounded-[8px] bg-[var(--surface)]">
               <Icon size={19} aria-hidden="true" />
             </span>
@@ -99,6 +103,7 @@ export default function PaymentMethodSelector({
             )}
           </button>
         ))}
+        </GlidingSelection>
       </div>
     </fieldset>
   );

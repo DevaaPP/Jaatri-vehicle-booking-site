@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { redisGet, redisIncr, redisSet } from "@/lib/redis";
+import { correctedAssamPlaceQuery, matchesCorrectedPlaceQuery, rankPlaceSuggestions } from "@/lib/placeSearchRanking";
 
 type Point = { lat: number; lng: number };
 type Place = Point & {
@@ -88,7 +89,7 @@ async function permitGeoapify() {
   return ++localUsage.count <= 2400;
 }
 
-async function fetchPlaces(provider: "geo" | "photon", key: string, type: "autocomplete" | "search" | "reverse", query: string, pos: Point | null, country: string): Promise<Place[] | null> {
+async function fetchPlaces(provider: "geo" | "photon", key: string, type: "autocomplete" | "search" | "reverse", query: string, pos: Point | null, country: string, timeoutMs = 3500): Promise<Place[] | null> {
   try {
     let url: URL;
     if (provider === "geo") {
@@ -113,7 +114,7 @@ async function fetchPlaces(provider: "geo" | "photon", key: string, type: "autoc
         url.searchParams.set("lon", String(bias.lng));
       }
     }
-    const res = await fetch(url, { headers: provider === "photon" ? photonHeaders : undefined, signal: AbortSignal.timeout(3500), cache: "no-store", redirect: "error" });
+    const res = await fetch(url, { headers: provider === "photon" ? photonHeaders : undefined, signal: AbortSignal.timeout(timeoutMs), cache: "no-store", redirect: "error" });
     if (!res.ok) return null;
     const body = await res.json();
     const rows = provider === "geo" ? body?.results : body?.features;
@@ -189,10 +190,25 @@ export async function GET(req: NextRequest) {
   // Use the same rounded location for provider lookup and caching; search bias does not require precise GPS.
   const coarse = pos && { lat: +pos.lat.toFixed(precision), lng: +pos.lng.toFixed(precision) };
   const scope = apiKey ? createHash("sha256").update(apiKey).digest("hex").slice(0, 16) : "photon";
-  const hash = createHash("sha256").update(JSON.stringify([scope, type, query.toLowerCase(), country, coarse])).digest("hex");
-  const result = await cachedPlaces(`places:v5:${hash}`, () => fetchPlaces(provider, apiKey, type, query, coarse, country));
+  const load = (text: string, timeoutMs?: number) => {
+    const hash = createHash("sha256").update(JSON.stringify([scope, type, text.toLowerCase(), country, coarse])).digest("hex");
+    return cachedPlaces(`places:v5:${hash}`, () => fetchPlaces(provider, apiKey, type, text, coarse, country, timeoutMs));
+  };
+  // Automatic address resolution must not promote typo suggestions to a selected pin.
+  const fuzzy = type === "autocomplete" && q.get("strict") !== "1";
+  const started = Date.now();
+  let result = await load(query);
+  // A provider rejection is not an empty search. Never bypass the primary provider
+  // or its shared quota, and avoid compounding a slow successful response.
+  if (fuzzy && country === "in" && result?.length === 0 && Date.now() - started < 1600) {
+    const corrected = correctedAssamPlaceQuery(query);
+    if (corrected) {
+      const retry = await load(corrected, 1400);
+      if (retry) result = retry.filter(place => matchesCorrectedPlaceQuery(corrected, place));
+    }
+  }
   const field = type === "autocomplete" ? "predictions" : "results";
   const headers = { "Cache-Control": "private, no-store" };
   if (!result) return NextResponse.json({ [field]: [], status: "UNAVAILABLE" }, { status: 503, headers });
-  return NextResponse.json({ [field]: type === "autocomplete" ? result : result.map(geocodeResult), status: "OK" }, { headers });
+  return NextResponse.json({ [field]: type === "autocomplete" ? (fuzzy ? rankPlaceSuggestions(query, result) : result) : result.map(geocodeResult), status: "OK" }, { headers });
 }

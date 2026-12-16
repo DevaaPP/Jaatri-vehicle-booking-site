@@ -119,9 +119,9 @@
 .partner p { color: #b3cbd1; }
 .partner a { background: var(--accent-mint); color: var(--midnight); }
 
-/* Separate mobile crops preserve the river and foreground below the greeting. */
+/* Separate mobile crops keep the vehicle visible below the greeting. */
 .photo {
-  background: #e9f3ee url("/hero/luit-morning-mobile.webp") center / cover no-repeat;
+  background: #e9f3ee url("/hero/assam-morning-mobile.webp") center / cover no-repeat;
 }
 .photo::after {
   background: linear-gradient(180deg, #f3f8f6 0%, #f3f8f6ed 25%, #f3f8f6d9 43%, #f3f8f600 70%, #14223855 100%);
@@ -130,7 +130,7 @@
 .greeting em { color: #185c54; }
 .weave { border-color: currentColor; background: repeating-linear-gradient(135deg, transparent 0 4px, currentColor 4px 5px, transparent 5px 9px); }
 :global(.dark) .photo {
-  background: var(--midnight) url("/hero/brahmaputra-night-mobile.webp") center / cover no-repeat;
+  background: var(--midnight) url("/hero/assam-blue-hour-mobile.webp") center / cover no-repeat;
 }
 :global(.dark) .photo::after {
   background: linear-gradient(180deg, #142238 0%, #142238e8 25%, #142238c9 43%, #14223800 66%, #14223880 100%);
