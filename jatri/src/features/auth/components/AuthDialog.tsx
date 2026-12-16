@@ -36,13 +36,13 @@ export default function AuthDialog({
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = previousOverflow;
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus({ preventScroll: true });
     };
   }, [open]);
 
   useEffect(() => {
     if (!open) return;
-    const frame = requestAnimationFrame(() => dialog.current?.focus());
+    const frame = requestAnimationFrame(() => dialog.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(frame);
   }, [open, focusKey]);
 

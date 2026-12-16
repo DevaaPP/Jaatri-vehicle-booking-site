@@ -12,7 +12,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--no-proxy-server", "--disable-gpu"],
 });
 
-const animation = (node) => node.evaluate((el) => getComputedStyle(el).animationName);
+const animation = (node, pseudo = null) => node.evaluate((el, name) => getComputedStyle(el, name).animationName, pseudo);
 function assertMotion(name, reduced, expected) {
   if (reduced) assert.equal(name, "none");
   else assert.ok(name.includes(expected), `Expected ${expected}, got ${name}`);
@@ -58,6 +58,8 @@ try {
       const toggleTime = await analytics.evaluate((el) =>
         Number.parseFloat(getComputedStyle(el.nextElementSibling, "::after").transitionDuration));
       assert.equal(toggleTime > 0.05, !reduced);
+      assert.equal(await analytics.evaluate((el) => getComputedStyle(el.nextElementSibling, "::after").transitionProperty),
+        reduced ? "all" : "transform");
       await analytics.press("Space");
       assert.equal(await analytics.isChecked(), true);
       assert.equal(await marketing.isChecked(), false);
@@ -70,7 +72,7 @@ try {
       const popup = page.getByRole("dialog", { name: /^sign in$/i });
       await popup.waitFor();
       assertMotion(await animation(popup), reduced, "auth-panel-in");
-      assertMotion(await animation(popup.locator("..")), reduced, "auth-backdrop-in");
+      assertMotion(await animation(popup.locator(".."), "::before"), reduced, "auth-backdrop-in");
       await popup.getByRole("button", { name: "Login with Email & Password" }).press("Enter");
       const email = popup.getByRole("heading", { name: "Email Login" });
       await email.waitFor();

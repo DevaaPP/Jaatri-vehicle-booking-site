@@ -474,6 +474,16 @@ html { scroll-padding-block-start: 6.25rem; scroll-padding-block-end: calc(4.5re
 
 .jaatri-shell-header nav a { min-block-size: 2.25rem; min-inline-size: 1.5rem; display: inline-flex; align-items: center; }
 
+/* Fill below the sheet during its closing slide. The map viewport clips the overflow. */
+.booking-mobile-sheet::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 88dvh;
+  background: var(--surface-raised);
+  pointer-events: none;
+}
+
 /* Booking feedback is decorative; action text and native states are instant. */
 .booking-sheet-glyph {
   grid-area: 1 / 1;
@@ -485,11 +495,7 @@ html { scroll-padding-block-start: 6.25rem; scroll-padding-block-end: calc(4.5re
 
 @media (prefers-reduced-motion: no-preference) {
   .booking-sheet-glyph {
-    filter: blur(2px);
-    transition: opacity 140ms ease-out, filter 140ms ease-out;
-  }
-  .booking-sheet-glyph[data-visible="true"] {
-    filter: blur(0);
+    transition: opacity 140ms ease-out;
   }
   .booking-choice-confirm {
     animation: booking-choice-confirm 180ms ease-out;
@@ -502,7 +508,7 @@ html { scroll-padding-block-start: 6.25rem; scroll-padding-block-end: calc(4.5re
     50% { transform: scale(1.17); }
   }
   @keyframes booking-option-reveal {
-    from { clip-path: inset(0 0 18% 0 round 12px); opacity: .45; }
-    to { clip-path: inset(0 0 0 0 round 12px); opacity: 1; }
+    from { transform: translateY(4px); opacity: .45; }
+    to { transform: none; opacity: 1; }
   }
 }
