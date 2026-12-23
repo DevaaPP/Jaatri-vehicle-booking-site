@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useState } from "react";
+import React, { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import RiderPageHead from "@/features/rider/components/RiderPageHead";
@@ -27,9 +27,11 @@ function ReferralContent() {
 
       <main tabIndex={-1} className="mx-auto w-full max-w-[57rem] flex-1 space-y-6 px-4 pb-16 pt-24 sm:px-7 sm:pt-28">
         <RiderPageHead section="Invite a friend"
-          title="Good rides are worth sharing"
+          title="Referral rewards"
           description="Give a friend ₹30 off their first ride and earn ₹50 in Jaatri Cash when they complete it."
         />
+
+        {status === "loading" && <p role="status" className="text-sm text-[var(--text-secondary)]">Loading your referral rewards…</p>}
 
         {/* Guest View Banner if not logged in */}
         {status === "unauthenticated" && (

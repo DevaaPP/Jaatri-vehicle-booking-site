@@ -1,51 +1,223 @@
 "use client";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { signOut } from "next-auth/react";
 import Link from "next/link";
+import { ClipboardList, FileCheck2, RefreshCw, LogOut, ArrowUpRight } from "lucide-react";
 import { useSupportRefresh } from "./useSupportRefresh";
-import { button, secondary, field, panel, request, RequestError, Transcript, type Ticket, type CaseSummary } from "./support-ui";
-type Review = { applicant: string; kind: string; recommendation: string; reason: string };
-type Applicant = { _id: string; name: string; updatedAt: string; canViewEvidence?: boolean; vendorOnboardingStep?: number; videoKycStatus?: string; driverVerificationStatus?: Record<string, string>; studentVerification?: { status:string; institutionName?: string; verificationMethod?: string } };
-type Queue = { vendors: Applicant[]; students: Applicant[]; reviews: Review[] };
-export default function SupportWorkspace({ admin }: { admin: boolean }) {
-  const base = "/api/support/staff";
-  const [cases,setCases]=useState<CaseSummary[]>([]), [ticket,setTicket]=useState<Ticket|null>(null), [ride,setRide]=useState<Record<string,unknown>|null>(null);
-  const [tab,setTab]=useState<"cases"|"verification">("cases"), [queue,setQueue]=useState<Queue>({vendors:[],students:[],reviews:[]});
-  const [notice,setNotice]=useState(""), [busy,setBusy]=useState(false), [reply,setReply]=useState("");
-  const [staffAccessLost,setStaffAccessLost]=useState(false);
-  const [casesLoaded,setCasesLoaded]=useState(false), [queueLoaded,setQueueLoaded]=useState(false), [failed,setFailed]=useState(false);
-  const [applicant,setApplicant]=useState<{id:string;kind:string;version:string;canViewEvidence?:boolean}|null>(null), [recommendation,setRecommendation]=useState("needs_more_information"), [reason,setReason]=useState("");
-  const [studentDetail,setStudentDetail]=useState<{studentName?:string;studentIdNumber?:string;institutionName?:string;verificationMethod?:string;version:string}|null>(null);
-  const [issuerReference,setIssuerReference]=useState(""), [confirmed,setConfirmed]=useState(false);
-  const run=async(fn:()=>Promise<void>)=>{setBusy(true);setNotice("");setFailed(false);try{await fn();}catch(e){setFailed(true);setNotice((e as Error).message);if(e instanceof RequestError && [401,403].includes(e.status)){setStaffAccessLost(true);setTicket(null);setRide(null);setCases([]);setQueue({vendors:[],students:[],reviews:[]});setCasesLoaded(false);setQueueLoaded(false);setApplicant(null);setStudentDetail(null);setIssuerReference("");setConfirmed(false);setReply("");setReason("");}}finally{setBusy(false);}};
-  const refreshCases=async()=>{setCases((await request(base+"/cases")).cases);setCasesLoaded(true);};
-  const syncCases=async(signal:AbortSignal)=>{try{const data=await request(base+"/cases","GET",undefined,signal);if(signal.aborted)return;setCases(data.cases);setCasesLoaded(true);if(ticket){const latest=data.cases.find((c:CaseSummary)=>c.id===ticket.id);if(!latest&&!admin){setTicket(null);setRide(null);setNotice("This request is no longer assigned to you.");}else if(latest&&latest.updatedAt!==ticket.updatedAt){const d=await request(base+"/cases/"+ticket.id+"/conversation","GET",undefined,signal);if(!signal.aborted)setTicket(d.ticket);}}}catch(e){if(signal.aborted)return;if(e instanceof RequestError&&[401,403,404].includes(e.status)){setTicket(null);setRide(null);setReply("");if(e.status===401||e.status===403){setStaffAccessLost(true);setCases([]);}}setNotice((e as Error).message);}};
-  const auto = useSupportRefresh({enabled:tab==="cases"&&!busy&&!staffAccessLost,active:!!ticket&&ticket.status!=="resolved",refresh:syncCases});
-  const refreshQueue=async()=>{setQueue(await request(base+"/verifications"));setQueueLoaded(true);};
-  const view=async(id:string)=>{setTicket(null);setRide(null);const data=await request(base+"/cases/"+id);setTicket(data.ticket);setRide(data.ride);setReply("");};
-  const action=async(id:string,action:string,text?:string)=>{await request(base+"/cases/"+id,"PATCH",{action,text});await refreshCases();if(["resolve","release"].includes(action)){setTicket(null);setRide(null);}else await view(id);};
-  useEffect(()=>{void run(refreshCases);},[]);
-  const selectApplicant=(a:Applicant,kind:string)=>{setStudentDetail(null);setIssuerReference("");setConfirmed(false);setReason("");setRecommendation("needs_more_information");setApplicant({id:a._id,kind,version:a.updatedAt,canViewEvidence:a.canViewEvidence});
-    if(kind==="student")void run(async()=>{const detail=await request(base+"/verifications/"+a._id+"/decision");setStudentDetail(detail);setApplicant({id:a._id,kind,version:detail.version,canViewEvidence:a.canViewEvidence});});};
-  const submitReview=(e:FormEvent)=>{e.preventDefault();if(!applicant)return;void run(async()=>{const final=recommendation==="approve"||recommendation==="reject";
-    const result=final ? await request(base+"/verifications/"+applicant.id+"/decision","POST",{kind:applicant.kind,decision:recommendation,reason,version:applicant.version,issuerReference,confirmed}) : await request(base+"/verifications","POST",{applicant:applicant.id,kind:applicant.kind,recommendation,reason});
-    setReason("");setApplicant(null);setStudentDetail(null);setIssuerReference("");setConfirmed(false);await refreshQueue();setNotice(result.message);});};
-  return <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8">
-    <header className="flex flex-wrap justify-between gap-4"><div><p className="text-sm font-semibold">Jaatri · {admin?"Admin oversight":"Support staff"}</p><h1 className="text-3xl font-bold">Support operations</h1><p>Handle customer and partner requests, and make evidence-based verification decisions.</p></div><div className="flex flex-wrap gap-2">{admin&&<Link className={secondary} href="/admin/dashboard">Admin dashboard</Link>}<button className={secondary} onClick={()=>void signOut({redirectTo:"/"})}>Sign out</button></div></header>
-    <nav aria-label="Support sections" className="flex flex-wrap gap-2"><button className={tab==="cases"?button:secondary} aria-pressed={tab==="cases"} onClick={()=>{setTab("cases");void run(refreshCases);}}>Requests</button><button className={tab==="verification"?button:secondary} aria-pressed={tab==="verification"} onClick={()=>{setTab("verification");void run(refreshQueue);}}>Verification reviews</button></nav>
-    <p role="status" aria-live="polite">{notice}</p>
-    {tab==="cases" ? <div className="grid gap-5 lg:grid-cols-[minmax(240px,1fr)_2fr]">
-      <section className="space-y-3"><div className="flex items-center justify-between"><div><h2 className="text-xl font-semibold">Request queue</h2><p className="text-xs text-[var(--text-secondary)]">{auto.offline?"Offline":auto.paused?"Auto-refresh paused":"Updates while visible"}</p></div><button className={secondary} disabled={busy} onClick={()=>{auto.resume();void run(async()=>{await refreshCases();if(ticket)await view(ticket.id);});}}>Refresh</button></div>{cases.map(c=><article key={c.id} className={panel}><strong>{c.subject}</strong><p className="break-all font-mono text-xs text-[var(--text-secondary)]">JT-{c.id.toUpperCase()}</p><p>{c.requesterRole==="vendor"?"Partner":"Rider"} · {c.category} · {c.status.replaceAll("_"," ")}</p><div className="mt-2 flex flex-wrap gap-2">{!c.assigned&&c.status==="open"&&<button disabled={busy} className={button} onClick={()=>void run(()=>action(c.id,"claim"))}>Claim request</button>}{(c.assigned||admin)&&<button className={secondary} disabled={busy} onClick={()=>void run(()=>view(c.id))}>Open request</button>}</div></article>)}{!casesLoaded&&!failed&&<p>Loading requests…</p>}{casesLoaded&&!cases.length&&!failed&&<p>No requests in your queue.</p>}</section>
-      <section className="space-y-3">{ticket ? <><h2 className="text-xl font-semibold">{ticket.subject}</h2><p>{ticket.status.replaceAll("_"," ")}</p>{ride&&<div className={panel}><h3 className="font-semibold">Linked ride summary</h3><dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">{Object.entries(ride).map(([k,v])=><div key={k}><dt className="text-sm">{k.replace(/([A-Z])/g," $1").replace("_id","Ride ID")}</dt><dd className="break-words">{String(v??"Unknown")}</dd></div>)}</dl></div>}<Transcript ticket={ticket}/>{["in_progress","escalated"].includes(ticket.status)&&<form className="space-y-3" onSubmit={e=>{e.preventDefault();void run(()=>action(ticket.id,"reply",reply));}}><label className="block">Reply<textarea className={field} maxLength={2000} required value={reply} onChange={e=>setReply(e.target.value)}/></label><button disabled={busy} className={button}>Send reply</button></form>}<div className="flex flex-wrap gap-2">{ticket.status==="in_progress"&&<button disabled={busy} className={secondary} onClick={()=>void run(()=>action(ticket.id,"escalate"))}>Escalate to admin</button>}{(ticket.status==="in_progress"||(admin&&ticket.status==="escalated"))&&<button disabled={busy} className={secondary} onClick={()=>void run(()=>action(ticket.id,"resolve"))}>Resolve request</button>}{admin&&["in_progress","escalated"].includes(ticket.status)&&<button disabled={busy} className={secondary} onClick={()=>void run(()=>action(ticket.id,"release"))}>Return to queue</button>}</div></> : <p>Choose a request to view its conversation and any linked ride.</p>}</section>
-    </div> : <section className="space-y-4"><div className="flex items-center justify-between"><h2 className="text-xl font-semibold">Pending verification</h2><button className={secondary} disabled={busy} onClick={()=>void run(refreshQueue)}>Refresh</button></div>{!queueLoaded&&!failed&&<p>Loading verification queue…</p>}<p>Support may make final decisions only where evidence is independently verified. Private student evidence needs issuer confirmation; partner approvals require current per-vehicle provider attestation. Bank and payout controls remain restricted.</p>
-      {(["vendor","student"] as const).map(kind=><div key={kind} className="space-y-3"><h3 className="font-semibold">{kind==="vendor"?"Partner applications":"Student applications"}</h3>{queue[kind==="vendor"?"vendors":"students"].map(a=>{const r=queue.reviews.find(r=>String(r.applicant)===a._id&&r.kind===kind);return <article key={a._id} className={panel}><strong>{a.name}</strong>{kind==="vendor"?<><p>Onboarding step: {a.vendorOnboardingStep??"Unknown"} · Video KYC: {a.videoKycStatus??"Unknown"}</p><p>{Object.entries(a.driverVerificationStatus??{}).map(([k,v])=>k+": "+v).join(" · ")}</p></>:<p>{a.studentVerification?.institutionName??"Institution not supplied"} · {a.studentVerification?.verificationMethod??"Method not supplied"}</p>}{r&&<p>Latest recommendation: {r.recommendation.replaceAll("_"," ")} — {r.reason}</p>}<div className="mt-2 flex flex-wrap gap-2"><button className={secondary} disabled={busy} onClick={()=>selectApplicant(a,kind)}>Review application</button></div></article>;})}</div>)}
-      {applicant&&<form className={panel+" space-y-3"} onSubmit={submitReview}><h3 className="font-semibold">Review and decide</h3>
-        {studentDetail&&<div className={panel}><p>Submitted name: {studentDetail.studentName??"Not provided"}</p><p>Enrollment number: {studentDetail.studentIdNumber??"Not provided"}</p><p>Institution: {studentDetail.institutionName??"Not provided"}</p></div>}
-        {applicant.kind==="student"&&(applicant.canViewEvidence?<a className={secondary} href={base+"/verifications/"+applicant.id+"/evidence"} target="_blank" rel="noopener noreferrer">View current private evidence (new tab)</a>:<p>Private evidence unavailable. Request re-submission or ask applicant to finish institutional email OTP.</p>)}
-        {applicant.kind==="vendor"&&<p>Approval requires independent provider evidence tied to the exact current registration and vehicle. Missing or expired evidence blocks approval; unrelated vehicles and bank details are not modified.</p>}
-        <label className="block">Decision<select value={recommendation} className={field} onChange={e=>setRecommendation(e.target.value)}><option value="needs_more_information">Needs more information</option><option value="approve" disabled={applicant.kind==="student"&&!applicant.canViewEvidence}>Approve verification</option><option value="reject">Reject verification</option></select></label>
-        {recommendation==="approve"&&applicant.kind==="student"&&<><label className="block">Independent issuer confirmation reference (no personal data)<input required minLength={8} maxLength={120} className={field} value={issuerReference} onChange={e=>setIssuerReference(e.target.value)}/></label><label className="flex gap-2 items-start"><input type="checkbox" required checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} className="min-w-5 min-h-5"/><span>I reviewed the current private evidence and independently confirmed current enrollment with the issuing institution using a trusted channel.</span></label></>}
-        <label className="block">Reason<textarea required className={field} value={reason} minLength={8} maxLength={240} onChange={e=>setReason(e.target.value)}/></label><button className={button} disabled={busy}>Save decision</button></form>}
-    </section>}
-  </main>;
+import { button, secondary, request, RequestError } from "./support-ui";
+import { CaseDetail, CaseQueue, QueueOverview, stamp, type StaffTicket, type RideContext } from "./SupportCaseWorkspace";
+import { VerificationWorkspace, type Applicant, type VerificationQueue, type ReviewSelection, type StudentDetail } from "./SupportVerificationWorkspace";
+import type { QueueCase, QueueFilter } from "@/lib/supportOpsPolicy";
+import { validId } from "@/lib/supportPolicy";
+import styles from "./SupportOps.module.css";
+
+const base="/api/support/staff";
+const emptyVerification:VerificationQueue={vendors:[],students:[],reviews:[]};
+type Tab="cases"|"verification";
+type Draft = {text:string;requestId:string};
+const freshDraft=(text=""):Draft=>({text,requestId:crypto.randomUUID()});
+
+export default function SupportWorkspace({admin}:{admin:boolean}) {
+  const [tab,setTab]=useState<Tab>("cases");
+  const [cases,setCases]=useState<QueueCase[]>([]),casesRef=useRef<QueueCase[]>([]);
+  const [filter,setFilter]=useState<QueueFilter>("all");
+  const [selected,setSelected]=useState<QueueCase|null>(null),selectedRef=useRef<QueueCase|null>(null);
+  const [ticket,setTicket]=useState<StaffTicket|null>(null),ticketRef=useRef<StaffTicket|null>(null);
+  const [ride,setRide]=useState<RideContext|null>(null);
+  const [drafts,setDrafts]=useState<Record<string,Draft>>({});
+  const [casesLoaded,setCasesLoaded]=useState(false),[detailLoading,setDetailLoading]=useState(false);
+  const [queue,setQueue]=useState<VerificationQueue>(emptyVerification),[queueLoaded,setQueueLoaded]=useState(false);
+  const [applicant,setApplicant]=useState<ReviewSelection|null>(null),[studentDetail,setStudentDetail]=useState<StudentDetail|null>(null);
+  const [busy,setBusy]=useState(false),busyRef=useRef(false);
+  const [notice,setNotice]=useState(""),[error,setError]=useState(""),[detailError,setDetailError]=useState("");
+  const [accessLost,setAccessLost]=useState(false),[checked,setChecked]=useState("");
+  const [queueChecked,setQueueChecked]=useState("");
+  const selectionCounter=useRef(0);
+  const syncCounter=useRef(0);
+  const activeTab=useRef<Tab>("cases");
+  const commitCases=useCallback((data:QueueCase[])=>{casesRef.current=data;setCases(data);setCasesLoaded(true);setChecked(new Date().toISOString());},[]);
+  const commitTicket=(data:StaffTicket|null)=>{ticketRef.current=data;setTicket(data);};
+  const choose=(item:QueueCase|null,history=true)=>{
+    selectionCounter.current++;syncCounter.current++;selectedRef.current=item;setSelected(item);commitTicket(null);setRide(null);setDetailError("");setDetailLoading(false);
+    if(history)window.history.pushState(null,"",item?"/support/dashboard?case="+encodeURIComponent(item.id):"/support/dashboard");
+  };
+  const clearAccess=useCallback(()=>{
+    activeTab.current="cases";selectionCounter.current++;syncCounter.current++;
+    selectedRef.current=null;ticketRef.current=null;casesRef.current=[];setSelected(null);setTicket(null);setRide(null);setCases([]);setDrafts({});
+    setCasesLoaded(false);setQueue(emptyVerification);setQueueLoaded(false);setApplicant(null);setStudentDetail(null);
+    setAccessLost(true);setError("Your staff session ended or access was revoked. Sign in again.");setNotice("");
+  },[]);
+  const denied=(e:unknown)=>e instanceof RequestError&&[401,403].includes(e.status);
+  const run=async(fn:()=>Promise<unknown>)=>{
+    if(busyRef.current||accessLost)return false;
+    busyRef.current=true;setBusy(true);setError("");setNotice("");
+    try{await fn();return true;}
+    catch(e){if(denied(e))clearAccess();else setError((e as Error).message||"Unable to complete request.");return false;}
+    finally{busyRef.current=false;setBusy(false);}
+  };
+  const loadCases=async()=>{
+    const result=await request(base+"/cases");commitCases(result.cases);
+    const current=selectedRef.current;
+    if(current){
+      const fresh=result.cases.find((c:QueueCase)=>c.id===current.id);
+      if(!fresh&&!admin){choose(null,false);setNotice("This request is no longer in your active scope.");}
+      else if(fresh&&!admin&&fresh.ownership!=="mine"&&ticketRef.current){commitTicket(null);setRide(null);setDrafts(old=>{const next={...old};delete next[current.id];return next;});selectedRef.current=fresh;setSelected(fresh);setNotice("This request is no longer assigned to you.");}
+      else if(fresh){selectedRef.current=fresh;setSelected(fresh);}
+    }
+    return result.cases as QueueCase[];
+  };
+  const syncCases=async(signal:AbortSignal)=>{
+    const sync=++syncCounter.current;
+    const selection=selectionCounter.current;
+    try{
+      const result=await request(base+"/cases","GET",undefined,signal);
+      if(signal.aborted||syncCounter.current!==sync||activeTab.current!=="cases")return;
+      commitCases(result.cases);setError("");
+      const current=selectedRef.current, previous=ticketRef.current;
+      if(!current||selectionCounter.current!==selection)return;
+      const fresh=result.cases.find((c:QueueCase)=>c.id===current.id);
+      if(!fresh&&!admin){choose(null,false);setNotice("This request is no longer assigned to you.");return;}
+      if(fresh&&!admin&&fresh.ownership!=="mine"&&previous){commitTicket(null);setRide(null);setDrafts(old=>{const next={...old};delete next[current.id];return next;});selectedRef.current=fresh;setSelected(fresh);setNotice("This request is no longer assigned to you.");return;}
+      if(fresh){selectedRef.current=fresh;setSelected(fresh);}
+      if(previous&&fresh&&previous.id===fresh.id&&previous.updatedAt!==fresh.updatedAt){
+        const detail=await request(base+"/cases/"+fresh.id+"/conversation","GET",undefined,signal);
+        // Refresh conversation and timeline only; never re-read or expand linked
+        // ride context on an automatic queue update.
+        if(!signal.aborted&&syncCounter.current===sync&&selectionCounter.current===selection)commitTicket(detail.ticket);
+      }
+    }catch(e){
+      if(signal.aborted||syncCounter.current!==sync)return;
+      if(denied(e))clearAccess();
+      else if(e instanceof RequestError&&e.status===404){choose(null,false);setNotice("This request is no longer assigned to you.");}
+      else setError((e as Error).message||"Queue refresh unavailable. Existing details may be stale.");
+    }
+  };
+  const auto=useSupportRefresh({enabled:tab==="cases"&&!busy&&!accessLost,active:!!ticket&&ticket.status!=="resolved",refresh:syncCases});
+  const loadDetail=async(item:QueueCase)=>{
+    const marker=selectionCounter.current;
+    setDetailLoading(true);setDetailError("");
+    try{
+      const result=await request(base+"/cases/"+item.id);
+      if(marker!==selectionCounter.current||selectedRef.current?.id!==item.id)return;
+      commitTicket(result.ticket);setRide(result.ride||null);
+    }catch(e){
+      if(marker!==selectionCounter.current)return;
+      commitTicket(null);setRide(null);
+      if(denied(e))throw e;
+      setDetailError((e as Error).message||"Conversation unavailable.");
+    }finally{if(marker===selectionCounter.current)setDetailLoading(false);}
+  };
+  const openCase=(item:QueueCase)=>{
+    if(busyRef.current||accessLost)return;
+    choose(item);
+    if(admin||item.ownership==="mine")void run(()=>loadDetail(item));
+  };
+  const updateDraft=(text:string)=>{
+    const id=selectedRef.current?.id;if(!id)return;
+    setDrafts(old=>({...old,[id]:freshDraft(text)}));
+  };
+  const caseAction=async(action:string,reason?:string)=>{
+    const current=selectedRef.current;
+    if(!current)return false;
+    const submission=drafts[current.id];
+    return run(async()=>{
+      syncCounter.current++;
+      let result;
+      try{
+        result=await request(base+"/cases/"+current.id,"PATCH",{
+          action,
+          ...(action==="reply"&&submission?{text:submission.text,requestId:submission.requestId}:{}),
+          ...(reason?{reason,version:ticketRef.current?.updatedAt}:{}),
+        });
+      }catch(e){
+        if(e instanceof RequestError&&e.status===409){
+          // Keep unsent reply/decision drafts if a competing operation changed the case.
+          await loadCases().catch(()=>{});
+          if(selectedRef.current?.id===current.id&&(admin||selectedRef.current.ownership==="mine")){
+            const latest=await request(base+"/cases/"+current.id+"/conversation").catch(()=>null);
+            if(latest)commitTicket(latest.ticket);
+          }
+        }
+        throw e;
+      }
+      if(action==="reply")setDrafts(old=>({...old,[current.id]:freshDraft()}));
+      if(action==="resolve"&&!admin||action==="release"){choose(null);}
+      else if(selectedRef.current?.id===current.id){
+        commitTicket(result.ticket);selectedRef.current=result.ticket;setSelected(result.ticket);
+        if(action==="claim")await loadDetail(result.ticket);
+      }
+      // The state change is already committed. A failed refresh is not a
+      // failed mutation; tell staff to refresh instead of encouraging retries.
+      try{await loadCases();}catch(e){if(denied(e)){clearAccess();return;}setError("Update saved; queue refresh failed. Refresh before acting again.");}
+      setNotice(({claim:"Request claimed. You can now reply.",reply:"Reply sent.",resolve:"Request resolved.",escalate:"Request escalated to admin.",release:"Request returned to the queue."} as Record<string,string>)[action]||"Request updated.");
+    });
+  };
+  const refreshCases=()=>{
+    auto.resume();
+    void run(async()=>{const current=selectedRef.current;await loadCases();if(current&&selectedRef.current?.id===current.id&&(admin||selectedRef.current.ownership==="mine"))await loadDetail(selectedRef.current);});
+  };
+  const refreshVerification=async()=>{
+    const result=await request(base+"/verifications");setQueue(result);setQueueLoaded(true);setQueueChecked(new Date().toISOString());
+  };
+  const activateTab=(next:Tab,history=true)=>{
+    if(busyRef.current||accessLost)return;
+    activeTab.current=next;setTab(next);setError("");setNotice("");
+    if(next==="verification"){
+      choose(null,false);if(history)window.history.pushState(null,"","/support/dashboard?tab=verification");
+      void run(refreshVerification);
+    }else{
+      setApplicant(null);setStudentDetail(null);if(history)window.history.pushState(null,"","/support/dashboard");
+      void run(loadCases);
+    }
+  };
+  const selectApplicant=(a:Applicant,kind:"vendor"|"student")=>{
+    if(busyRef.current||accessLost)return;
+    setStudentDetail(null);setApplicant({id:a._id,kind,version:a.updatedAt,canViewEvidence:a.canViewEvidence});
+    if(kind==="student")void run(async()=>{
+      const detail=await request(base+"/verifications/"+a._id+"/decision");
+      setStudentDetail(detail);setApplicant({id:a._id,kind,version:detail.version,canViewEvidence:a.canViewEvidence});
+    });
+  };
+  const submitReview=(decision:string,reason:string,issuerReference:string,confirmed:boolean)=>{
+    if(!applicant)return Promise.resolve(false);
+    return run(async()=>{
+      const final=decision==="approve"||decision==="reject";
+      const result=final?await request(base+"/verifications/"+applicant.id+"/decision","POST",{kind:applicant.kind,decision,reason,version:applicant.version,issuerReference,confirmed}):
+        await request(base+"/verifications","POST",{applicant:applicant.id,kind:applicant.kind,recommendation:decision,reason});
+      setApplicant(null);setStudentDetail(null);
+      try{await refreshVerification();}catch(e){if(denied(e)){clearAccess();return;}setError("Decision recorded; verification queue refresh failed.");}
+      setNotice(result.message);
+    });
+  };
+  useEffect(()=>{
+    const showFromLocation=async()=>{
+      const p=new URLSearchParams(location.search),id=p.get("case");
+      if(p.get("tab")==="verification"){activateTab("verification",false);return;}
+      activeTab.current="cases";setTab("cases");setApplicant(null);setStudentDetail(null);
+      if(validId(id)){
+        void run(async()=>{const list=await loadCases();const item=list.find(c=>c.id===id);
+          if(!item){choose(null,false);setNotice("That request is not in your visible queue.");return;}
+          choose(item,false);if(admin||item.ownership==="mine")await loadDetail(item);
+        });
+      }else{choose(null,false);void run(loadCases);}
+    };
+    void showFromLocation();
+    const onBack=()=>{void showFromLocation();};
+    window.addEventListener("popstate",onBack);
+    return()=>{window.removeEventListener("popstate",onBack);selectionCounter.current++;syncCounter.current++;};
+    // Initial route/history integration; actions use refs for the current scope.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[]);
+  return <main className={styles.workspace}><div className={styles.inner}>
+    <header className={styles.top}><div><p className={styles.eyebrow}>Jaatri operations · {admin?"Admin oversight":"Support staff"}</p><h1 className={styles.title}>Support operations</h1><p className={styles.sub}>Triage rider and partner conversations, review case-linked ride context, and make evidence-based verification decisions.</p></div><div className="flex flex-wrap gap-2">{admin&&<Link href="/admin/dashboard" className={secondary+" gap-2 text-sm"}>Admin dashboard <ArrowUpRight size={16} aria-hidden="true"/></Link>}<button type="button" className={secondary+" gap-2 text-sm"} onClick={()=>void signOut({redirectTo:"/"})}><LogOut size={16} aria-hidden="true"/> Sign out</button></div></header>
+    <nav className={styles.nav} aria-label="Support workspace">{([{key:"cases",label:"Support requests",icon:ClipboardList},{key:"verification",label:"Verification",icon:FileCheck2}] as const).map(({key,label,icon:Icon})=><button type="button" key={key} className={styles.navButton} aria-pressed={tab===key} disabled={busy||accessLost} onClick={()=>activateTab(key)}><Icon size={18} aria-hidden="true"/>{label}</button>)}</nav>
+    {notice&&<p className={styles.notice} role="status">{notice}</p>}
+    {error&&<p className={styles.notice} role="alert">{error} {accessLost&&<Link className="underline font-semibold" href="/sign-in?returnTo=%2Fsupport%2Fdashboard">Sign in</Link>}</p>}
+    {!accessLost&&(tab==="cases"?<>
+      <div className={styles.toolbar}><p className={styles.sub}><strong>{auto.offline?"Offline":auto.paused?"Auto-refresh paused":"Updates while visible"}</strong> · {checked?"Last checked "+stamp(checked):"Not checked yet"}<br/>Chat updates are asynchronous, not an emergency response service.</p><button type="button" className={secondary+" gap-2 text-sm"} disabled={busy} onClick={refreshCases}><RefreshCw size={16} aria-hidden="true"/> Refresh</button></div>
+      <QueueOverview cases={cases} loaded={casesLoaded} admin={admin} filter={filter} onFilter={setFilter}/>
+      <div className={styles.split+" mt-4"}><CaseQueue cases={cases} loaded={casesLoaded} error={error} busy={busy} admin={admin} filter={filter} onFilter={setFilter} selected={selected?.id??null} onSelect={openCase} onRefresh={refreshCases}/>
+        <CaseDetail selected={selected} ticket={ticket} ride={ride} busy={busy} admin={admin} loading={detailLoading} detailError={detailError} draft={selected?drafts[selected.id]?.text??"":""} onDraft={updateDraft} onReply={()=>void caseAction("reply")} onBack={()=>choose(null)} onClaim={()=>void caseAction("claim")} onRetry={()=>{const item=selectedRef.current;if(item)void run(()=>loadDetail(item));}} onDecision={caseAction}/></div>
+    </>:<><p className={styles.sub+" mb-3"}>{queueChecked?"Last checked "+stamp(queueChecked):"Not checked yet"} · Verification lists are refreshed on demand.</p><VerificationWorkspace queue={queue} loaded={queueLoaded} busy={busy} error={error} selected={applicant} studentDetail={studentDetail} onSelect={selectApplicant} onBack={()=>{setApplicant(null);setStudentDetail(null);}} onRefresh={()=>void run(refreshVerification)} onSubmit={submitReview} base={base}/></>)}
+  </div></main>;
 }

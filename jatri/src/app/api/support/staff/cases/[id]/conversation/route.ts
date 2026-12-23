@@ -1,5 +1,5 @@
 import SupportCase from "@/models/supportCase.model";
-import { validId, isStaff, caseScope, conversation } from "@/lib/supportPolicy";
+import { validId, isStaff, caseScope, staffConversation } from "@/lib/supportPolicy";
 import { handleSupport, requireRole, response, SupportError, audit } from "@/lib/supportServer";
 type Context = { params: Promise<{ id: string }> };
 
@@ -12,6 +12,6 @@ export async function GET(_: Request, ctx: Context) {
     const ticket = await SupportCase.findOne(caseScope(id, actor.role, actor.id)).lean();
     if (!ticket) throw new SupportError(404, "Request no longer assigned");
     await audit(actor.id, "SUPPORT_CASE_VIEW", id);
-    return response({ ticket: conversation(ticket) });
+    return response({ ticket: staffConversation(ticket,actor.id) });
   });
 }

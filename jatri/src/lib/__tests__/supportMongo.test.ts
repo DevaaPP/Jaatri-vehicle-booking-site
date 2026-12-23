@@ -96,6 +96,28 @@ describe.skipIf(!uri)("support endpoints on synthetic MongoDB replica",()=>{
     asUser(rider);await SupportCase.updateOne({_id:a.ticket.id},{$set:{status:"resolved"}});
     expect((await create(req({...body,requestId:"b10fbe00-0000-4000-8000-000000000016"}))).status).toBe(201);
   });
+  it("records staff-only reasons, rejects stale decisions and retries staff replies without duplication",async()=>{
+    asUser(staff,"support");
+    const detail=await (await staffView(req(),ctx(caseId))).json();
+    expect(detail.ticket.ownership).toBe("mine");
+    const rid="e0a0b000-0000-4000-8000-000000000099";
+    const reply={action:"reply",text:"Staff retry fixture",requestId:rid};
+    const replies=await Promise.all([staffAction(req(reply),ctx(caseId)),staffAction(req(reply),ctx(caseId))]);
+    expect(replies.map(r=>r.status)).toEqual([200,200]);
+    const after=await (await staffConversation(req(),ctx(caseId))).json();
+    expect(after.ticket.messages.filter((m:any)=>m.text===reply.text)).toHaveLength(1);
+    expect(after.ticket.events.filter((m:any)=>m.action==="reply").length).toBeGreaterThan(0);
+    expect((await staffAction(req({action:"escalate",reason:"",version:after.ticket.updatedAt}),ctx(caseId))).status).toBe(400);
+    expect((await staffAction(req({action:"escalate",reason:"Needs transaction review",version:"2000-01-01T00:00:00Z"}),ctx(caseId))).status).toBe(409);
+    const escalated=await staffAction(req({action:"escalate",reason:"Needs transaction review",version:after.ticket.updatedAt}),ctx(caseId));
+    expect(escalated.status).toBe(200);const payload=await escalated.json();
+    expect(payload.ticket.events.at(-1)).toMatchObject({action:"escalate",reason:"Needs transaction review",by:"You"});
+    asUser(rider);const publicView=await (await ownView(req(),ctx(caseId))).json();expect(publicView.ticket).not.toHaveProperty("events");
+    asUser(otherStaff,"support");expect((await staffConversation(req(),ctx(caseId))).status).toBe(404);
+    asUser(staff,"support");expect((await staffAction(req({action:"resolve",reason:"Complete after escalation",version:payload.ticket.updatedAt}),ctx(caseId))).status).toBe(409);
+    asUser(admin,"admin");const release=await staffAction(req({action:"release",reason:"Reassign for investigation",version:payload.ticket.updatedAt}),ctx(caseId));expect(release.status).toBe(200);
+    asUser(staff,"support");expect((await staffAction(req({action:"claim"}),ctx(caseId))).status).toBe(200);
+  });
   it("does not trust an admin claim in the session when persisted role is support",async()=>{
     asUser(staff,"admin");expect((await changeRole(req({action:"grant",email:"stranger@example.invalid",reason:"fixture"}))).status).toBe(403);
     await User.updateOne({_id:stranger},{$set:{"studentVerification.status":"pending","studentVerification.documentUrl":"secret"}});

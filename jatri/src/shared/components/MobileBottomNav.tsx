@@ -15,7 +15,7 @@ const riderTabs: Tab[] = [
   { href: "/explore", label: "Explore", key: "explore", Icon: Compass, active: ["/explore", "/fleet", "/search"] },
   { href: "/book?fresh=true", label: "Book", key: "book", Icon: Car },
   { href: "/bookings", label: "Bookings", key: "bookings", Icon: CalendarDays },
-  { href: "/profile", label: "Account", key: "account", Icon: UserRound, active: ["/profile", "/settings", "/wallet", "/referral"] },
+  { href: "/profile", label: "Account", key: "account", Icon: UserRound, active: ["/profile", "/profile/student-verification", "/settings", "/wallet", "/referral"] },
 ];
 const partnerTabs: Tab[] = [
   { href: "/partners/dashboard", label: "Dashboard", key: "dashboard", Icon: House, active: ["/partners/dashboard", "/partner/dashboard", "/partner"] },

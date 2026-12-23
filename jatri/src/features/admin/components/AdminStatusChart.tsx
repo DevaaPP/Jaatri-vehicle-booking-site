@@ -1,6 +1,6 @@
 import styles from "./admin-ui.module.css";
 
-type Stats = { approved: number; pending: number; rejected: number };
+type Stats = { totalVendors: number; approved: number; pending: number; rejected: number };
 
 const statuses = [
   { key: "approved", label: "Approved", tone: styles.chartApproved },
@@ -8,12 +8,14 @@ const statuses = [
   { key: "rejected", label: "Rejected", tone: styles.chartRejected },
 ] as const;
 
-export default function AdminStatusChart({ stats }: { stats: Stats | null }) {
+export default function AdminStatusChart({ stats, loading }: { stats: Stats | null; loading: boolean }) {
   const total = stats ? statuses.reduce((sum, status) => sum + stats[status.key], 0) : 0;
   return (
     <section className={`${styles.panel} ${styles.panelPad}`} aria-label="Application status">
       <h3 className={styles.panelTitle}>Application status</h3>
-      <p className={styles.secondary}>{stats ? `${total.toLocaleString("en-IN")} classified applications` : "Vendor data not loaded."}</p>
+      <p className={styles.secondary}>{stats
+        ? `${stats.totalVendors.toLocaleString("en-IN")} vendor accounts · ${total.toLocaleString("en-IN")} with an approval decision or pending review`
+        : loading ? "Loading vendor accounts…" : "Vendor counts are unavailable."}</p>
       <div className={styles.distribution} aria-hidden="true">
         {stats && total > 0 && statuses.map(({ key, tone }) => <span key={key} className={tone} style={{ flex: stats[key] }} />)}
       </div>
