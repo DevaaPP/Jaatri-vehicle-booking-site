@@ -372,3 +372,13 @@
 @media (min-width: 790px) {
   .studioGrid { grid-template-columns: repeat(3, minmax(0,1fr)); }
 }
+
+/* Keep contact heading clear of the fixed mobile/desktop header and provide
+   distinct, adequately spaced primary and secondary support actions. */
+.contactMain { padding-block-start: max(clamp(7.5rem, 12vw, 9rem), calc(6rem + env(safe-area-inset-top, 0px))); }
+.contactActions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: 1.15rem; }
+.contactActions > a { min-width: 0; min-height: 44px; }
+@media (max-width: 540px) {
+  .contactActions { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  .contactActions > a { width: 100%; }
+}

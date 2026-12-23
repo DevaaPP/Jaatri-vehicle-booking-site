@@ -95,3 +95,61 @@ region, encrypted storage/backups, TTL cleanup, least-privilege database access
 and lawful retention, reviewer training and independent issuer confirmation
 procedure. Synthetic fixture tests do not establish authenticity or regulatory
 compliance. No external data or provider has been contacted.
+
+## Rider and partner help centre
+
+Both rider and partner accounts can open **Help** from the account navigation,
+profile/settings, partner workspace or trip history. The customer experience
+is ride-first rather than a ticket form: browse recent own rides/jobs (six per
+page with a cursor), choose a role-specific issue, review contextual guidance,
+and select Chat with support if it remains unresolved. General help works
+without a booking. The server generates the title/category from its trusted
+issue catalog; customers do not enter a ticket number or subject. A trip-specific
+link is validated against that account's current booking ownership server-side.
+Your conversations shows the newest 100 discussions and a copyable reference
+inside each conversation. Chat is asynchronous support,
+not an emergency channel or a promise of instant staff response. Requester
+messages and staff replies remain private per ticket.
+
+Automatic sync only runs in a visible, online workspace, using one recursive
+timer and one single-flight request. Selected open chats refresh every 12 seconds;
+lists and closed conversations every 30 seconds. A five-minute window pauses
+automatic refresh until focus, visibility, network recovery or manual refresh.
+The requester's combined inbox endpoint returns transcript only for its own
+selected ticket and skips it when its known version is unchanged. Staff refreshes
+only assigned changed conversations; the dedicated conversation endpoint never
+returns a linked ride. The existing explicit case detail route remains the
+audited way to access case-scoped ride summaries.
+
+Staff actions send a best-effort opaque change hint to the requester's existing
+authenticated user room, with a bounded 750ms timeout. It contains no ticket ID,
+booking ID or message. The help centre listens only when the app already has a
+connected socket: it does not create an extra connection or affect driver
+presence. Missed hints reconcile on the bounded timer, so this is not a claim
+of real-time delivery. No outbound customer SMS/email is sent by these routes.
+
+Conversation creation uses a unique per-requester client reference (partial index)
+and user chat replies use an atomic per-ticket message reference. Replaying an
+identical submission after an ambiguous network failure returns the existing
+ticket/message; a changed payload with the same reference is rejected. Before
+deployment verify the unique index completed, stage real viewport and
+authenticated multi-account acceptance checks, and test hosted gateway hints
+with synthetic users. These tests do not establish production delivery latency.
+
+The gateway additionally recognizes the support hint event before generic ride
+routing, rejects any booking-room target, requires one valid user ID and emits
+only the constant `{changed:true}` payload. A new gateway integration test
+uses a disposable loopback MongoDB fixture, synthetic signed sessions and no
+hosted endpoints. The current deployed gateway may not yet have this dedicated
+branch. The web app emits only the opaque direct-user hint even through the
+legacy gateway and always reconciles via bounded visible refresh if the hint is
+missed; live primary gateway deployment and delivery have not been verified.
+
+Ride-linked active conversations additionally use a partial unique MongoDB
+index across requester, booking and issue key (only open/in-progress/escalated
+states). Existing pre-issue cases are retained, excluded from the new partial
+index and remain readable; the same issue after resolution can create a new
+discussion. General topics without a trip use persistent retry IDs but are not
+silently consolidated forever. Guidance links to actual settings, trip history,
+wallet, policy and safety pages; no automated refund, payout, driver contact or
+emergency dispatch is claimed. Emergency 112/ride safety remains separate.

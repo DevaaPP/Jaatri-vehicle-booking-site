@@ -5,11 +5,11 @@ import Nav from "@/shared/components/Nav";
 import Footer from "@/shared/components/Footer";
 import styles from "./public-page.module.css";
 
-export function PublicPage({ children }: { children: ReactNode }) {
+export function PublicPage({ children, contact = false }: { children: ReactNode; contact?: boolean }) {
   return (
     <div className={styles.page}>
       <Nav />
-      <main className={styles.main}>{children}</main>
+      <main className={styles.main + (contact ? " " + styles.contactMain : "")}>{children}</main>
       <Footer />
     </div>
   );

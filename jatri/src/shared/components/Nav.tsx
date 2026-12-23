@@ -536,6 +536,7 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
                 )}
                 <div className="grid gap-1">
                   <h3 className="text-sm font-semibold text-[var(--text-secondary)]">Help</h3>
+                  {currentUser && ["user", "vendor"].includes(currentUser.role ?? "") && <DrawerLink href="/help/requests" current={pathname} close={() => setMenuOpen(false)}>Help centre</DrawerLink>}
                   <DrawerLink href="/faq" current={pathname} close={() => setMenuOpen(false)}>Frequently asked questions</DrawerLink>
                   <DrawerLink href="/contact" current={pathname} close={() => setMenuOpen(false)}>
                     <LocalizedText id="nav.contact" fallback="Contact" />

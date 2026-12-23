@@ -426,6 +426,7 @@ export default function ProfilePage() {
           </div>
         ) : (
           <>
+            <a href="/help/requests" className="mb-4 inline-flex min-h-11 items-center rounded-lg bg-[var(--surface-raised)] px-4 text-sm font-semibold text-[var(--text-primary)] hover:underline">Help centre</a>
             {/* Profile Card */}
             <motion.div
               initial={{ opacity: 0, y: 15 }}

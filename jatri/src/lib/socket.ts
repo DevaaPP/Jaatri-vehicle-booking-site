@@ -183,3 +183,7 @@ export const resetSocketAuth = () => {
     listenersAttached = false;
   }
 };
+
+// Support listens for refresh hints only if another app feature already owns
+// a connected socket. Do not create a second connection or change driver presence.
+export const existingConnectedSocket = (): Socket | null => socket?.connected ? socket : null;
