@@ -210,7 +210,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             (dbUser.isEmailVerified && !dbUser.emailAuthMethod && dbUser.password)) {
           // The Google profile proved ownership, so the user can safely receive
           // a specific method warning without creating an authenticated session.
-          return "/?error=OriginalSignInMethod";
+          return "/sign-in?error=OriginalSignInMethod";
         }
         if (!dbUser.isEmailVerified) {
           // Unverified signup is not proof of email ownership. A verified Google
@@ -221,7 +221,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
               $unset: { password: 1, emailRegistration: 1 } }
           );
           dbUser = await User.findById(dbUser._id);
-          if (dbUser?.emailAuthMethod === "password") return "/?error=OriginalSignInMethod";
+          if (dbUser?.emailAuthMethod === "password") return "/sign-in?error=OriginalSignInMethod";
           if (!dbUser || dbUser.emailAuthMethod !== "google") return false;
         } else if (!dbUser.emailAuthMethod) {
           // Legacy verified email with no password is a Google-style identity.
@@ -313,8 +313,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     },
   },
   pages:{
-    signIn:"/",
-    error:"/"
+    signIn:"/sign-in",
+    error:"/sign-in"
   },
   session:{
     strategy:"jwt",

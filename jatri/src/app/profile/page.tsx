@@ -40,7 +40,7 @@ import { useTranslation } from "@/context/LanguageContext";
 import { validateStudentEmail } from "@/lib/studentVerification";
 import { normalizeIndianMobile } from "@/lib/phoneVerificationPrompt";
 import { useSession } from "next-auth/react";
-import AuthModal from "@/features/auth/components/AuthModal";
+import useSignInNavigation from "@/features/auth/useSignInNavigation";
 import { useSignOut } from "@/shared/hooks/useSignOut";
 import ReferralShareCard from "@/features/referral/components/ReferralShareCard";
 
@@ -55,7 +55,7 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState("");
-  const [showAuthModal, setShowAuthModal] = useState(false);
+  const openSignIn = useSignInNavigation();
 
   /* ── WOMEN'S SAFETY MATCHING STATE ── */
   const [safetyProfile, setSafetyProfile] = useState<{
@@ -403,12 +403,12 @@ export default function ProfilePage() {
             </p>
             <button
               type="button"
-              onClick={() => setShowAuthModal(true)}
+              onClick={() => openSignIn()}
               className="px-6 py-3 rounded-[8px] bg-[#213650] hover:bg-[#142238] text-white font-bold text-sm transition cursor-pointer"
             >
               Sign In with Mobile
             </button>
-            <AuthModal open={showAuthModal} onClose={() => setShowAuthModal(false)} />
+
           </div>
         ) : (
           <>

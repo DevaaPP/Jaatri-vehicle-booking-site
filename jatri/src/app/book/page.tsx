@@ -26,7 +26,7 @@ import { useSession } from "next-auth/react";
 import { RootState } from "@/redux/store";
 import useGetMe from "@/shared/hooks/useGetMe";
 import { findPickupLocation } from "@/features/booking/pickupGeolocation";
-import AuthModal from "@/features/auth/components/AuthModal";
+import useSignInNavigation from "@/features/auth/useSignInNavigation";
 import { calculateFareBreakdown } from "@/lib/fareEngine";
 import { fareDistanceLimits, isFareDistanceEligible, pricingVehicleForChoice, type FareRateTable } from "@/lib/farePolicy";
 import { estimateMultiStopRoadDistanceKm, haversineKm as getHaversineDistance, DEFAULT_ROAD_TORTUOSITY_FACTOR } from "@/lib/routeUtils";
@@ -120,19 +120,8 @@ export default function BookPage() {
   const { userData } = useSelector((state: RootState) => state.user);
   useGetMe(true);
 
-  const [showAuthModal, setShowAuthModal] = useState(false);
-  const pendingCheckoutRef = useRef(false);
-
+  const openSignIn = useSignInNavigation();
   const isAuthenticated = Boolean(userData || session?.user);
-
-  // Seamless checkout transition if sign-in occurred right after clicking confirm
-  useEffect(() => {
-    if (pendingCheckoutRef.current && (userData || session?.user)) {
-      pendingCheckoutRef.current = false;
-      setShowAuthModal(false);
-      startReviewTransition(() => router.push("/checkout"));
-    }
-  }, [userData, session?.user, router]);
 
   const [pickup,   setPickup]   = useState("");
   const [drop,     setDrop]     = useState("");
@@ -1331,6 +1320,27 @@ export default function BookPage() {
 
   const currentBreakdown = estimateBreakdown(vehicle, effectiveDistance);
 
+  // Preserve the current tab's confirmed route when the rider chooses to sign in
+  // before reviewing the fare. Do not create a checkout quote from partial input.
+  const handleSignInFromPlanner = () => {
+    stopPickupLocation();
+    try {
+      sessionStorage.setItem("ridenow_booking_draft", JSON.stringify({
+        pickup: pickupLat !== null && pickupLng !== null ? pickup : "",
+        drop: dropLat !== null && dropLng !== null ? drop : "",
+        pickupLat, pickupLng, dropLat, dropLng,
+        pickupDetails, dropDetails, vehicle, serviceMode, driverPreference,
+        smartPickupDetails: selectedSmartPickup || null,
+        familyMemberDetails: selectedFamilyMember || null,
+        stops: stops.filter((stop) => stop.address && stop.lat !== null && stop.lng !== null)
+          .map(({ id, address, lat, lng }) => ({ id, address, lat, lng })),
+        isScheduled: bookingMode === "schedule",
+        scheduledTime: scheduledDateTime || null,
+      }));
+    } catch {}
+    openSignIn("/book");
+  };
+
   const handleConfirmRide = () => {
     stopPickupLocation();
     if (openingReview) return;
@@ -1420,8 +1430,7 @@ export default function BookPage() {
     }
 
     if (!userData && !session?.user) {
-      pendingCheckoutRef.current = true;
-      setShowAuthModal(true);
+      openSignIn("/checkout");
       return;
     }
 
@@ -2266,7 +2275,7 @@ export default function BookPage() {
               {!isAuthenticated && sessionStatus !== "loading" && (
                 <button
                   type="button"
-                  onClick={() => setShowAuthModal(true)}
+                  onClick={handleSignInFromPlanner}
                   className="min-h-11 px-3 py-1 bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] text-[var(--on-primary)] text-xs font-bold rounded-[8px] transition cursor-pointer flex items-center gap-1.5 shadow-xs"
                 >
                   <LogIn size={13} />
@@ -2419,7 +2428,7 @@ export default function BookPage() {
             {!isAuthenticated && sessionStatus !== "loading" && (
               <button
                 type="button"
-                onClick={() => setShowAuthModal(true)}
+                onClick={handleSignInFromPlanner}
                 className="absolute top-3 right-3 z-30 min-h-[44px] px-3.5 bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] text-[var(--on-primary)] rounded-[8px] shadow-md flex items-center gap-1.5 text-xs font-bold pointer-events-auto transition cursor-pointer"
               >
                 <LogIn size={13} />
@@ -2574,15 +2583,6 @@ export default function BookPage() {
       </AnimatePresence>
 
       {/* ══ 5. BROWSER LOCATION SETTINGS GUIDE POPUP MODAL ══ */}
-      {/* ══ AUTH MODAL (SIGN IN PROMPT) ══ */}
-      <AuthModal
-        open={showAuthModal}
-        onClose={() => {
-          setShowAuthModal(false);
-          pendingCheckoutRef.current = false;
-        }}
-      />
-
       {/* ── SMART RIDE ASSISTANT MODAL / BOTTOM SHEET ── */}
       <SmartRideAssistantModal
         isOpen={showSmartAssistantModal}

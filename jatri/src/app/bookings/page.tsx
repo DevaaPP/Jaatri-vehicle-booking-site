@@ -21,7 +21,7 @@ import Footer from "@/shared/components/Footer";
 import { RideCardSkeleton } from "@/shared/components/skeletons/RideCardSkeleton";
 import TripDetailsModal from "@/features/booking/components/TripDetailsModal";
 import TripInvoiceModal from "@/features/booking/components/TripInvoiceModal";
-import AuthModal from "@/features/auth/components/AuthModal";
+import useSignInNavigation from "@/features/auth/useSignInNavigation";
 
 interface Booking {
   _id: string;
@@ -66,7 +66,7 @@ export default function MyBookingsPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [isUnauthorized, setIsUnauthorized] = useState(false);
-  const [showAuthModal, setShowAuthModal] = useState(false);
+  const openSignIn = useSignInNavigation();
   const [statusFilter, setStatusFilter] = useState("All");
   const [selectedBookingForDetails, setSelectedBookingForDetails] = useState<any | null>(null);
   const [selectedBookingForInvoice, setSelectedBookingForInvoice] = useState<any | null>(null);
@@ -102,7 +102,6 @@ export default function MyBookingsPage() {
     if (!isAuthenticated && sessionStatus === "unauthenticated") {
       setIsUnauthorized(true);
       setLoading(false);
-      setShowAuthModal(true);
       return;
     }
 
@@ -170,7 +169,7 @@ export default function MyBookingsPage() {
             <p className="mt-2 max-w-md text-sm leading-relaxed text-[var(--text-secondary)]">
               Use your mobile number or Google account to pick up where you left off.
             </p>
-            <button type="button" onClick={() => setShowAuthModal(true)} className="mt-5 min-h-11 rounded-[9px] bg-[var(--brand-primary)] px-4 text-sm font-semibold text-white hover:bg-[var(--brand-strong)]">
+            <button type="button" onClick={() => openSignIn()} className="mt-5 min-h-11 rounded-[9px] bg-[var(--brand-primary)] px-4 text-sm font-semibold text-white hover:bg-[var(--brand-strong)]">
               Sign in
             </button>
           </section>
@@ -312,7 +311,7 @@ export default function MyBookingsPage() {
       />
 
       {/* ══ AUTH MODAL ══ */}
-      <AuthModal open={showAuthModal} onClose={() => setShowAuthModal(false)} />
+
 
       <Footer />
     </div>

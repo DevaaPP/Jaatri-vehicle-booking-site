@@ -7,7 +7,7 @@ import RiderPageHead from "@/features/rider/components/RiderPageHead";
 import Nav from "@/shared/components/Nav";
 import Footer from "@/shared/components/Footer";
 import ReferralShareCard from "@/features/referral/components/ReferralShareCard";
-import AuthModal from "@/features/auth/components/AuthModal";
+import useSignInNavigation from "@/features/auth/useSignInNavigation";
 import {
   Gift,
   ArrowRight,
@@ -18,7 +18,7 @@ function ReferralContent() {
   const searchParams = useSearchParams();
   const { status } = useSession();
   const urlCode = (searchParams.get("code") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
-  const [showAuthModal, setShowAuthModal] = useState(false);
+  const openSignIn = useSignInNavigation();
 
 
   return (
@@ -46,7 +46,7 @@ function ReferralContent() {
               </p>
             </div>
             <button
-              onClick={() => setShowAuthModal(true)}
+              onClick={() => openSignIn()}
               className="inline-flex items-center gap-2 px-6 py-3 rounded-[10px] bg-[#213650] hover:bg-[#03542C] text-white text-sm font-bold transition cursor-pointer min-h-[44px]"
             >
               <span>Sign In to Claim</span>
@@ -91,7 +91,6 @@ function ReferralContent() {
         </div>
       </main>
 
-      {showAuthModal && <AuthModal open={showAuthModal} onClose={() => setShowAuthModal(false)} />}
       <Footer />
     </div>
   );

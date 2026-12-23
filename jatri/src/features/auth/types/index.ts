@@ -5,11 +5,6 @@ export type AuthStep =
   | "email_signup"
   | "email_otp";
 
-export interface AuthModalProps {
-  open: boolean;
-  onClose: () => void;
-}
-
 export interface PhoneLinkModalProps {
   open: boolean;
   onClose: () => void;

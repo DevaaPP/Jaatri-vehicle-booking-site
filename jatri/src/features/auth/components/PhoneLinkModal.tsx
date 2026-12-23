@@ -1,6 +1,7 @@
 "use client";
 
 import axios from "axios";
+import { isStaffAccount } from "@/lib/authNavigation";
 import { consumeSignInPhonePrompt, normalizeIndianMobile } from "@/lib/phoneVerificationPrompt";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -55,14 +56,14 @@ export default function PhoneLinkModal() {
       setIsOpen(true);
     };
     window.addEventListener("open-phone-link-modal", handleOpen);
-    if (userData?.isMobileVerified && userData.mobileNumber) {
+    if (isStaffAccount(userData?.role) || (userData?.isMobileVerified && userData.mobileNumber)) {
       consumeSignInPhonePrompt();
       setIsOpen(false);
     } else if (userData && consumeSignInPhonePrompt()) {
       handleOpen();
     }
     return () => window.removeEventListener("open-phone-link-modal", handleOpen);
-  }, [userData?.isMobileVerified, userData?.mobileNumber, userData?._id]);
+  }, [userData?.isMobileVerified, userData?.mobileNumber, userData?._id, userData?.role]);
 
   useEffect(() => {
     if (countdown <= 0) return;
