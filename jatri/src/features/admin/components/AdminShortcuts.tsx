@@ -3,6 +3,8 @@ import { ArrowUpRight, ClipboardList, GraduationCap, IndianRupee, ShieldAlert, T
 import styles from "./admin-ui.module.css";
 
 export const adminTools = [
+  { key: "support", title: "Support operations", description: "Review requests and verification recommendations.", icon: ClipboardList },
+  { key: "staff", title: "Support staff", description: "Grant or revoke separate support access.", icon: ShieldAlert },
   { key: "pricing", title: "Fare rules", description: "Update vehicle tariffs, tax and distance limits.", icon: IndianRupee },
   { key: "coupons", title: "Coupons", description: "Draft and publish first-ride offers for new riders.", icon: TicketPercent },
   { key: "students", title: "Student reviews", description: "Review enrollment evidence and decide applications.", icon: GraduationCap },

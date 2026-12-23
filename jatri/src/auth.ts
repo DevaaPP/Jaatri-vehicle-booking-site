@@ -62,6 +62,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           const tenDigits = cleaned.length >= 10 ? cleaned.slice(-10) : cleaned;
 
           const user = await User.findOne({ mobileNumber: tenDigits });
+          if (user?.role === "support") {
+            throw new Error("Support staff must sign in using their dedicated verified email account.");
+          }
 
           if (!user) {
             throw new Error("No account found with this mobile number");

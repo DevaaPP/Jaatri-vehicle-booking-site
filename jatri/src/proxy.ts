@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "./auth";
+import connectDb from "./lib/db";
+import User from "./models/user.model";
 import { signInHref } from "@/lib/authNavigation";
 
 /* ================= CONFIG ================= */
@@ -45,6 +47,8 @@ const PUBLIC_API_ROUTES = [
 // Page families that use the home/sign-in redirect for anonymous visitors.
 const AUTHENTICATED_PAGE_ROOTS = [
   "/admin",
+  "/support",
+  "/help",
   "/checkout",
   "/partner",
   "/partners",
@@ -92,6 +96,8 @@ export async function proxy(req: NextRequest) {
     (/\.[a-zA-Z0-9]+$/.test(pathname) &&
       !pathname.startsWith("/api/") &&
       !pathname.startsWith("/admin") &&
+      !pathname.startsWith("/support") &&
+      !pathname.startsWith("/help") &&
       !pathname.startsWith("/partner"))
   ) {
     return NextResponse.next();
@@ -116,7 +122,7 @@ function noCacheResponse(res: NextResponse = NextResponse.next()) {
     return noCacheResponse();
   }
 
-  if (PUBLIC_API_ROUTES.some((r) => pathname.startsWith(r))) {
+  if (PUBLIC_API_ROUTES.some((r) => pathname.startsWith(r)) && pathname !== "/api/auth/phone/link") {
     return noCacheResponse();
   }
 
@@ -141,7 +147,26 @@ function noCacheResponse(res: NextResponse = NextResponse.next()) {
     return noCacheResponse(new NextResponse("Page not found", { status: 404 }));
   }
 
-  const role = session.user?.role;
+  let role = session.user?.role;
+  // Every authenticated private API checks the persisted role: a recently granted
+  // support account must not use a stale rider JWT to call operational APIs.
+  if (pathname.startsWith("/api/") || role === "admin" || role === "support" || pathname.startsWith("/admin") || pathname.startsWith("/support")) {
+    try {
+      if (!session.user?.id || !await connectDb()) throw new Error("Role unavailable");
+      const account = await User.findById(session.user.id).select("role").lean();
+      if (!account) throw new Error("Role unavailable");
+      role = account.role;
+    } catch {
+      return noCacheResponse(new NextResponse("Authorization unavailable", { status: 503 }));
+    }
+  }
+  if (pathname.startsWith("/support") || pathname.startsWith("/api/support/staff")) {
+    if (role !== "support" && role !== "admin") return noCacheResponse(new NextResponse("Forbidden", { status: 403 }));
+  }
+  if (role === "support" && !pathname.startsWith("/support") && !pathname.startsWith("/api/support/staff") && pathname !== "/api/me") {
+    if (pathname.startsWith("/api")) return noCacheResponse(new NextResponse("Forbidden", { status: 403 }));
+    return NextResponse.redirect(new URL("/support/dashboard", req.nextUrl));
+  }
 
   /* ================= ROLE BASED ================= */
 

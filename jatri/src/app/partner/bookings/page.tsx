@@ -329,6 +329,7 @@ export default function PartnerBookingsPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
+                        <a href={`/help/requests?bookingId=${booking._id}`} className="inline-flex min-h-11 items-center rounded-lg px-3 text-xs font-semibold">Get support</a>
                         {booking.status === "completed" ? (
                           <>
                             <button

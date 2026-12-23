@@ -4,6 +4,8 @@ import User from "@/models/user.model";
 import LegalConsent from "@/models/legal-consent.model";
 import Booking from "@/models/booking.model";
 import Wallet from "@/models/wallet.model";
+import StudentPrivateEvidence from "@/models/studentPrivateEvidence.model";
+import StudentIdentityClaim from "@/models/studentIdentityClaim.model";
 import { NextRequest, NextResponse } from "next/server";
 
 /**
@@ -135,6 +137,13 @@ export async function POST(req: NextRequest) {
       userWallet.balance = 0;
       await userWallet.save();
     }
+
+    // New private student evidence is not a statutory ride or payment record.
+    await StudentPrivateEvidence.deleteMany({ owner: user._id });
+    await StudentIdentityClaim.deleteMany({ owner: user._id });
+    user.isStudent = false;
+    user.studentVerification = undefined;
+    user.studentDetails = undefined;
 
     // Anonymize personal details (Data Minimization & Erasure)
     user.name = "RideNow User (Account Deleted)";

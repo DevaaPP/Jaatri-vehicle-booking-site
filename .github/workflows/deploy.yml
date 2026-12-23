@@ -11,17 +11,6 @@ jobs:
   build-and-verify:
     name: Build & Verify Production App
     runs-on: ubuntu-latest
-    services:
-      email-otp-mongo:
-        image: mongo:7.0.24
-        ports:
-          - 27017/tcp
-        options: >-
-          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' | grep 1"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
-
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -43,12 +32,26 @@ jobs:
           cd jatri
           npm run typecheck
 
+      - name: Start disposable MongoDB replica set
+        run: |
+          docker run --detach --name jaatri-ci-mongo --publish 127.0.0.1:27017:27017 mongo:7.0.24 --replSet jafare --bind_ip_all
+          timeout 60 bash -c 'until docker exec jaatri-ci-mongo mongosh --quiet --eval "db.adminCommand({ ping: 1 }).ok" | grep -q 1; do sleep 2; done'
+          docker exec jaatri-ci-mongo mongosh --quiet --eval 'rs.initiate({_id:"jafare",members:[{_id:0,host:"localhost:27017"}]})'
+          timeout 60 bash -c 'until docker exec jaatri-ci-mongo mongosh --quiet --eval "db.hello().isWritablePrimary" | grep -q true; do sleep 2; done'
+
       - name: Run Behavioral Test Suite
         env:
-          EMAIL_OTP_FIXTURE_MONGO: mongodb://127.0.0.1:${{ job.services.email-otp-mongo.ports[27017] }}/email_otp_fixture
+          EMAIL_OTP_FIXTURE_MONGO: mongodb://127.0.0.1:27017/email_otp_fixture
+          COUPON_FIXTURE_MONGO: mongodb://127.0.0.1:27017/coupon_fixture?replicaSet=jafare
+          VENDOR_FARE_FIXTURE_MONGO: mongodb://127.0.0.1:27017/vendor_fare_fixture?replicaSet=jafare
+          SUPPORT_FIXTURE_MONGO: mongodb://127.0.0.1:27017/support_fixture?replicaSet=jafare
         run: |
           cd jatri
           npm run test
+
+      - name: Stop disposable MongoDB
+        if: always()
+        run: docker rm -f jaatri-ci-mongo || true
 
       - name: Verify Production Build
         run: |

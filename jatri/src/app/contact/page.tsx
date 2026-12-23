@@ -18,6 +18,7 @@ export default function ContactPage() {
           <h2 className={styles.sectionTitle} id="contact-compose">Help with a booking</h2>
           <p className={styles.sectionNote}>Open your bookings, choose the trip, then select Report a trip issue. Keep the reference shown after submitting.</p>
           <PublicLink href="/bookings">View my bookings</PublicLink>
+          <PublicLink href="/help/requests">Contact support</PublicLink>
         </section>
 
         <div>
