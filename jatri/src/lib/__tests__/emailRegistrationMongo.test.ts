@@ -24,7 +24,7 @@ const request = (path: string, body: object) => new NextRequest(`http://localhos
 });
 let seq = 0;
 const email = () => `fixture-${++seq}@example.invalid`;
-const password = "FixturePassword123";
+const password = "FixturePassword123!";
 const signup = (address: string, pw = password) => register(request("register", { name: "Fixture", email: address, password: pw }));
 const confirm = (address: string, otp: string, challengeId: string) => verify(request("verify-otp", { email: address, otp, challengeId }));
 const readCode = () => />(\d{6})</.exec(sendMail.mock.lastCall?.[2] || "")?.[1] || "";
@@ -44,16 +44,16 @@ describe.skipIf(!uri)("email registration against isolated MongoDB", () => {
     check.mockReturnValue({ allowed: true });
   });
   it("rejects weak new passwords before sending or persisting a challenge", async () => {
-    for (const invalid of ["short123!", "greenforest", "password1234", "passwordpassword", "🌿".repeat(19)]) {
+    for (const invalid of ["short123!", "GreenHill1!", "greenhills1!", "GREENHILLS1!", "GreenHills!!", "GreenHills12", "password1234", "passwordpassword", "🌿".repeat(19)]) {
       const address = email();
       expect((await signup(address, invalid)).status).toBe(400);
       expect(await User.findOne({ email: address })).toBeNull();
     }
     expect(sendMail).not.toHaveBeenCalled();
   });
-  it("accepts a unique twelve-character passphrase", async () => {
+  it("accepts a unique twelve-character password meeting all checklist rules", async () => {
     const address = email();
-    expect((await signup(address, "green forest")).status).toBe(201);
+    expect((await signup(address, "GreenHills1!")).status).toBe(201);
     expect(sendMail).toHaveBeenCalledTimes(1);
   });
   it("does not create a registration if mail configuration is missing", async () => {
@@ -132,15 +132,32 @@ describe.skipIf(!uri)("email registration against isolated MongoDB", () => {
       expect((await User.findOne({ email: address }))?.password).toBe("unchanged");
     }
   });
+  it("normalizes case and spacing and prevents duplicate concurrent registrations", async () => {
+    const address = email();
+    const responses = await Promise.all([signup(address), signup("  " + address.toUpperCase() + "  ")]);
+    expect(responses.filter(response => response.status === 201)).toHaveLength(1);
+    expect(responses.filter(response => [409, 429].includes(response.status))).toHaveLength(1);
+    expect(await User.countDocuments({ email: address })).toBe(1);
+    expect(sendMail).toHaveBeenCalledTimes(1);
+  });
+  it("warns a verified Google user to use the original sign-in method instead of creating a second account", async () => {
+    const address = email();
+    await User.create({ email: address, name: "Existing Google", isEmailVerified: true, emailAuthMethod: "google" });
+    const response = await signup(address.toUpperCase());
+    expect(response.status).toBe(409);
+    expect((await response.json()).message).toContain("original sign-in method");
+    expect(await User.countDocuments({ email: address })).toBe(1);
+    expect(sendMail).not.toHaveBeenCalled();
+  });
   it("resending rotates the challenge and invalidates an old code even if it matches", async () => {
     const address = email();
     const first = await (await signup(address)).json();
     await User.updateOne({ email: address }, { $set: { "emailRegistration.requestedAt": new Date(0) } });
-    const second = await (await signup(address, "SecondPassword123")).json();
+    const second = await (await signup(address, "SecondPassword123!")).json();
     const code = readCode();
     expect(second.challengeId).not.toBe(first.challengeId);
     expect((await confirm(address, code, first.challengeId)).status).toBe(410);
     expect((await confirm(address, code, second.challengeId)).status).toBe(200);
-    expect(await bcrypt.compare("SecondPassword123", (await User.findOne({ email: address }))!.password!)).toBe(true);
+    expect(await bcrypt.compare("SecondPassword123!", (await User.findOne({ email: address }))!.password!)).toBe(true);
   });
 });

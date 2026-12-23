@@ -53,7 +53,7 @@ describe("credential and Google verification gate", () => {
   it("rejects Google for verified password accounts, including legacy accounts", async () => {
     for (const method of ["password", undefined]) {
       findOne.mockResolvedValue({ _id: "fixture", password: "hash", isEmailVerified: true, emailAuthMethod: method });
-      expect(await captured.config.callbacks.signIn({ user: { email: "fixture@example.invalid" }, account: { provider: "google" }, profile: { email_verified: true } })).toBe(false);
+      expect(await captured.config.callbacks.signIn({ user: { email: "fixture@example.invalid" }, account: { provider: "google" }, profile: { email_verified: true } })).toBe("/?error=OriginalSignInMethod");
     }
     expect(updateOne).not.toHaveBeenCalled();
   });
@@ -72,7 +72,7 @@ describe("credential and Google verification gate", () => {
     findOne.mockResolvedValue({ _id: "fixture", role: "user", isEmailVerified: false });
     updateOne.mockResolvedValue({ matchedCount: 0 });
     findById.mockResolvedValue({ _id: "fixture", role: "user", isEmailVerified: true, emailAuthMethod: "password" });
-    expect(await captured.config.callbacks.signIn({ user: { email: "fixture@example.invalid" }, account: { provider: "google" }, profile: { email_verified: true } })).toBe(false);
+    expect(await captured.config.callbacks.signIn({ user: { email: "fixture@example.invalid" }, account: { provider: "google" }, profile: { email_verified: true } })).toBe("/?error=OriginalSignInMethod");
   });
 
 });

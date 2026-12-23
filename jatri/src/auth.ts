@@ -208,8 +208,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         }
         if (dbUser.emailAuthMethod === "password" ||
             (dbUser.isEmailVerified && !dbUser.emailAuthMethod && dbUser.password)) {
-          // Do not link Google to a verified password account.
-          return false;
+          // The Google profile proved ownership, so the user can safely receive
+          // a specific method warning without creating an authenticated session.
+          return "/?error=OriginalSignInMethod";
         }
         if (!dbUser.isEmailVerified) {
           // Unverified signup is not proof of email ownership. A verified Google
@@ -220,6 +221,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
               $unset: { password: 1, emailRegistration: 1 } }
           );
           dbUser = await User.findById(dbUser._id);
+          if (dbUser?.emailAuthMethod === "password") return "/?error=OriginalSignInMethod";
           if (!dbUser || dbUser.emailAuthMethod !== "google") return false;
         } else if (!dbUser.emailAuthMethod) {
           // Legacy verified email with no password is a Google-style identity.
@@ -318,7 +320,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     strategy:"jwt",
     maxAge:10*24*60*60
   },
-  secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || "jaatri-nextauth-fallback-secret-key-at-least-32-chars-long"
+  // Auth.js rejects missing production configuration; never use a public fallback.
+  secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET
 })
 
 

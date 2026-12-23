@@ -185,6 +185,7 @@ const UserSchema = new Schema<IUser>(
       unique: true,
       sparse: true,
       lowercase: true,
+      trim: true,
     },
 
     password: {

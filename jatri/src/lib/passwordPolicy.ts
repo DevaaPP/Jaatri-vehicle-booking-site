@@ -20,11 +20,23 @@ export function passwordPolicy(password: string) {
   const bytes = new TextEncoder().encode(password).length;
   const longEnough = length >= MIN_PASSWORD_LENGTH;
   const withinLimit = bytes <= MAX_PASSWORD_BYTES;
+  const hasUppercase = /\p{Lu}/u.test(password);
+  const hasLowercase = /\p{Ll}/u.test(password);
+  const hasNumber = /\p{Nd}/u.test(password);
+  const hasSymbol = /[\p{P}\p{S}]/u.test(password);
   const common = COMMON_PASSWORDS.has(password.toLowerCase()) || /^(.)\1+$/u.test(password);
-  const message = !longEnough
-    ? `Use at least ${MIN_PASSWORD_LENGTH} characters.`
-    : !withinLimit
-      ? `Use a password of up to ${MAX_PASSWORD_BYTES} UTF-8 bytes. Some characters use multiple bytes.`
-      : common ? "Choose a less common password or a unique passphrase." : null;
-  return { length, bytes, longEnough, withinLimit, common, valid: message === null, message };
+  const requirements = [
+    { label: `At least ${MIN_PASSWORD_LENGTH} characters`, met: longEnough },
+    { label: "At least one uppercase letter (A–Z)", met: hasUppercase },
+    { label: "At least one lowercase letter (a–z)", met: hasLowercase },
+    { label: "At least one number (0–9)", met: hasNumber },
+    { label: "At least one symbol (!@#$…)", met: hasSymbol },
+  ];
+  const unmet = requirements.find(requirement => !requirement.met);
+  // Keep bcrypt's input-size guard, but only surface it if exceeded.
+  const message = !withinLimit
+    ? "Password is too long. Use a shorter password."
+    : unmet ? `Password requires ${unmet.label[0].toLowerCase() + unmet.label.slice(1)}.`
+      : common ? "Choose a less common, unique password." : null;
+  return { length, bytes, longEnough, withinLimit, common, requirements, valid: message === null, message };
 }
