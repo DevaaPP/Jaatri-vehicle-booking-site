@@ -22,8 +22,16 @@ describe("credential and Google verification gate", () => {
   });
   it("rejects password sign-in until the email is verified", async () => {
     findOne.mockResolvedValue({ _id: "fixture", password: "hash", isEmailVerified: false });
-    await expect(captured.config.providers[0].authorize({ email: "fixture@example.invalid", password: "password" })).rejects.toThrow("Email verification required");
-    expect(compare).not.toHaveBeenCalled();
+    await expect(captured.config.providers[0].authorize({ email: "fixture@example.invalid", password: "password" })).rejects.toThrow("Incorrect email or password");
+    expect(compare).toHaveBeenCalledTimes(1);
+  });
+  it("makes unknown-email and incorrect-password failures identical", async () => {
+    findOne.mockResolvedValueOnce(null).mockResolvedValueOnce({ _id: "fixture", password: "hash", isEmailVerified: true, emailAuthMethod: "password" });
+    compare.mockResolvedValue(false);
+    for (let i = 0; i < 2; i++) {
+      await expect(captured.config.providers[0].authorize({ email: "fixture@example.invalid", password: "wrong" })).rejects.toThrow("Incorrect email or password");
+    }
+    expect(compare).toHaveBeenCalledTimes(2);
   });
   it("allows verified password accounts without modifying their role", async () => {
     findOne.mockResolvedValue({ _id: "fixture", email: "fixture@example.invalid", name: "Fixture", role: "vendor", password: "hash", isEmailVerified: true });
@@ -47,8 +55,8 @@ describe("credential and Google verification gate", () => {
   });
   it("rejects password login to a Google account even if a legacy hash is present", async () => {
     findOne.mockResolvedValue({ _id: "fixture", password: "legacy", emailAuthMethod: "google", isEmailVerified: true });
-    await expect(captured.config.providers[0].authorize({ email: "fixture@example.invalid", password: "password" })).rejects.toThrow("original method");
-    expect(compare).not.toHaveBeenCalled();
+    await expect(captured.config.providers[0].authorize({ email: "fixture@example.invalid", password: "password" })).rejects.toThrow("Incorrect email or password");
+    expect(compare).toHaveBeenCalledTimes(1);
   });
   it("rejects Google for verified password accounts, including legacy accounts", async () => {
     for (const method of ["password", undefined]) {
@@ -75,6 +83,15 @@ describe("credential and Google verification gate", () => {
     expect(await captured.config.callbacks.signIn({ user: { email: "fixture@example.invalid" }, account: { provider: "google" }, profile: { email_verified: true } })).toBe("/sign-in?error=OriginalSignInMethod");
   });
 
+  it("rejects web sessions issued before a password reset, including legacy tokens", async () => {
+    const token = { id: "fixture", name: "Fixture", email: "fixture@example.invalid", role: "user" };
+    const jwt = captured.config.callbacks.jwt;
+    findById.mockReturnValue({ select: vi.fn().mockResolvedValue({ ...token, sessionVersion: 1 }) });
+    expect(await jwt({ token: { ...token } })).toBeNull();
+    expect(await jwt({ token: { ...token, sessionVersion: 0 } })).toBeNull();
+    expect(await jwt({ token: { ...token, sessionVersion: 1 } })).toMatchObject({ sessionVersion: 1 });
+    expect(await jwt({ token: {}, user: { ...token, sessionVersion: 1 } })).toMatchObject({ sessionVersion: 1 });
+  });
   it("requires a dedicated email sign-in for support, not a phone OTP", async () => {
     findOne.mockResolvedValue({ _id: "fixture", role: "support", isEmailVerified: true });
     await expect(captured.config.providers[0].authorize({ isPhoneLogin: "true", phone: "9999900001", otp: "123456" })).rejects.toThrow("dedicated verified email");

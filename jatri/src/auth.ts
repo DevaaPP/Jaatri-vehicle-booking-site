@@ -6,6 +6,7 @@ import bcrypt from "bcryptjs"
 import Google from "next-auth/providers/google"
 import { rateLimiter } from "./lib/rateLimit"
 import { verifyOtpCode } from "./lib/cryptoOtp"
+import { DUMMY_BCRYPT_HASH } from "./lib/passwordReset"
  
 
 declare module "next-auth" {
@@ -15,6 +16,7 @@ declare module "next-auth" {
     name: string;
     email: string;
     image?: string;
+    sessionVersion?: number;
   }
   interface Session {
     user: {
@@ -32,6 +34,7 @@ declare module "next-auth" {
     email: string;
     picture?: string;
     lastRoleCheck?: number;
+    sessionVersion?: number;
   }
 }
 
@@ -130,6 +133,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             email: user.email || `${tenDigits}@ridenow.in`,
             name: user.name || `User ${tenDigits.slice(-4)}`,
             role: user.role || "user",
+            sessionVersion: user.sessionVersion ?? 0,
           };
         }
 
@@ -151,21 +155,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
         const user = await User.findOne({ email });
 
-        if (!user) {
-          throw new Error("User does not exist");
-        }
-
-        if (user.emailAuthMethod === "google" || !user.password) {
-          throw new Error("Account uses another sign-in method. Please use your original method.");
-        }
-
-        if (!user.isEmailVerified) {
-          throw new Error("Email verification required. Complete registration first.");
-        }
-
-        const isMatch = await bcrypt.compare(password, user.password);
-        if (!isMatch) {
-          throw new Error("Incorrect password");
+        // Email lookup alone does not prove ownership. Give the same error and
+        // comparable bcrypt work for unknown, Google-only and unverified accounts.
+        const eligible = !!user && user.emailAuthMethod !== "google" && !!user.password && user.isEmailVerified;
+        const isMatch = await bcrypt.compare(password, eligible ? user!.password! : DUMMY_BCRYPT_HASH);
+        if (!eligible || !user || !isMatch) {
+          throw new Error("Incorrect email or password");
         }
 
         // Reset rate limiter on successful password login
@@ -176,6 +171,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           email: user.email,
           name: user.name,
           role: user.role,
+          sessionVersion: user.sessionVersion ?? 0,
         };
       },
     }),
@@ -245,64 +241,34 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
         user.id = dbUser._id.toString();
         user.role = dbUser.role || "user";
+        user.sessionVersion = dbUser.sessionVersion ?? 0;
       }
       return true;
     },
-    async jwt({token,user,trigger,session}) {
-        const now = Date.now();
-
-        if(user){
-            token.id=user.id;
-            token.name=user.name;
-            token.email=user.email;
-            token.role=user.role;
+    async jwt({ token, user }) {
+        if (user) {
+            token.id = user.id;
+            token.name = user.name;
+            token.email = user.email;
+            token.role = user.role;
+            token.sessionVersion = user.sessionVersion ?? 0;
             if (user.image) token.picture = user.image;
-            token.lastRoleCheck = now;
             return token;
         }
 
-        // On explicit role transition or profile update, refresh immediately from DB
-        if (trigger === "update") {
-            if (token.id) {
-                await connectDb();
-                const dbUser = await User.findById(token.id).select("role name email");
-                if (dbUser) {
-                    token.role = dbUser.role;
-                    if (dbUser.name) token.name = dbUser.name;
-                    if (dbUser.email) token.email = dbUser.email;
-                    token.lastRoleCheck = now;
-                }
-            }
+        // A password reset must invalidate already-issued web credentials, not
+        // wait for the cached role's previous five-minute refresh interval.
+        if (!token.id) return null;
+        try {
+            if (!await connectDb()) return null;
+            const current = await User.findById(token.id).select("_id role email name sessionVersion");
+            if (!current || (current.sessionVersion ?? 0) !== (token.sessionVersion ?? 0)) return null;
+            token.role = current.role;
+            token.name = current.name;
+            token.email = current.email;
+            token.sessionVersion = current.sessionVersion ?? 0;
             return token;
-        }
-
-        // ⚡ INSTANT IN-MEMORY AUTH (<0.5ms): If role is present and verified within last 5 minutes, bypass DB
-        const lastCheck = (token.lastRoleCheck as number) || 0;
-        const isStale = (now - lastCheck) > (5 * 60 * 1000);
-
-        if (!token.role || isStale) {
-            const targetUserId = token.id as string;
-            if (targetUserId) {
-                await connectDb();
-                const dbUser = await User.findById(targetUserId).select("role email name");
-                if (dbUser) {
-                    token.role = dbUser.role;
-                    token.id = dbUser._id.toString();
-                    if (dbUser.email && !token.email) token.email = dbUser.email;
-                    token.lastRoleCheck = now;
-                }
-            } else if (token.email) {
-                await connectDb();
-                const dbUser = await User.findOne({ email: token.email }).select("role");
-                if (dbUser) {
-                    token.role = dbUser.role;
-                    token.id = dbUser._id.toString();
-                    token.lastRoleCheck = now;
-                }
-            }
-        }
-
-        return token;
+        } catch { return null; }
     },
     session({session,token}) {
         if(session.user){

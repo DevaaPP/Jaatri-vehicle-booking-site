@@ -1,5 +1,6 @@
 "use client";
 
+import { INCORRECT_EMAIL_PASSWORD } from "@/lib/passwordReset";
 import { passwordPolicy } from "@/lib/passwordPolicy";
 import { scheduleSignInPhonePrompt, consumeSignInPhonePrompt } from "@/lib/phoneVerificationPrompt";
 import axios from "axios";
@@ -26,6 +27,7 @@ import { setUserData } from "@/redux/userSlice";
 import { authDestination, signInHref, safeAuthReturn, isStaffAccount } from "@/lib/authNavigation";
 import { useTranslation } from "@/context/LanguageContext";
 import styles from "./auth-dialog.module.css";
+import PasswordResetForm from "./PasswordResetForm";
 
 type Props = {
   returnTo: string;
@@ -37,6 +39,7 @@ type AuthStep =
   | "phone_otp"      // Enter 6-digit phone OTP
   | "email_login"    // Fallback: Login with password
   | "email_signup"   // Create account with email
+  | "password_reset"
   | "email_otp";     // Verify email signup OTP
 
 function WhatsAppIcon({ className = "w-5 h-5" }: { className?: string }) {
@@ -76,6 +79,12 @@ export default function AuthScreen({ returnTo, authError }: Props) {
   // Status & error banners
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [googleLoading, setGoogleLoading] = useState(false);
+
+  const openPasswordReset = () => {
+    setErrorMessage(null);
+    setPassword("");
+    setStep("password_reset");
+  };
 
   const dispatch = useDispatch<AppDispatch>();
   const inputPrefix = useId();
@@ -289,14 +298,14 @@ export default function AuthScreen({ returnTo, authError }: Props) {
       });
 
       if (res?.error) {
-        setErrorMessage("Sign-in failed. If you registered with Google, use Continue with Google. Otherwise use your existing email and password. Do not create another account.");
+        setErrorMessage(INCORRECT_EMAIL_PASSWORD);
         return;
       }
 
       const meRes = await axios.get("/api/me");
       completeSignIn(meRes.data);
     } catch (err) {
-      setErrorMessage("Sign-in failed. Check your details and use the method you originally registered with (Google or email/password).");
+      setErrorMessage("We couldn’t complete sign-in. Please try again.");
     }
   };
 
@@ -386,7 +395,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
         <header className={styles.pageHeader}>
           <Link href="/" className={styles.wordmark}>Jaatri <span lang="as">যাত্ৰী</span></Link>
           <h1 ref={headingRef} tabIndex={-1} id="auth-page-heading" className={styles.title}>
-            {step === "email_signup" ? "Create your account" : step === "email_otp" || step === "phone_otp" ? "Verify your account" : t("nav.signIn", "Sign in")}
+            {step === "password_reset" ? "Reset your password" : step === "email_signup" ? "Create your account" : step === "email_otp" || step === "phone_otp" ? "Verify your account" : t("nav.signIn", "Sign in")}
           </h1>
         </header>
       <p className="sr-only" role="status">{step === "phone_otp" ? `Verification code sent via ${sentChannel === "sms" ? "SMS" : "WhatsApp"}.` : ""}</p>
@@ -515,6 +524,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
               >
                 Login with Email & Password
               </button>
+              <button type="button" onClick={openPasswordReset} className={`block mx-auto ${styles.linkAction}`}>Forgot password?</button>
             </div>
           </div>
         )}
@@ -695,6 +705,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                 </div>
               </div>
 
+              <button type="button" onClick={openPasswordReset} className={styles.linkAction}>Forgot password?</button>
               <button
                 type="submit"
                 className={`w-full ${styles.primary}`}
@@ -703,6 +714,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
               </button>
             </form>
 
+            <p className="text-xs text-[var(--text-secondary)]">Registered with Google? Use Continue with Google from the sign-in screen.</p>
             <p className="mt-4 text-center text-xs text-[var(--text-secondary)] font-medium">
               Don’t have an account?{" "}
               <button
@@ -713,6 +725,12 @@ export default function AuthScreen({ returnTo, authError }: Props) {
               </button>
             </p>
           </div>
+        )}
+
+        {step === "password_reset" && (
+          <PasswordResetForm initialEmail={email} onReturn={(address) => {
+            setEmail(address); setPassword(""); setErrorMessage(null); setStep("email_login");
+          }} />
         )}
 
         {/* ══ 4. EMAIL SIGNUP ══ */}
