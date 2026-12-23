@@ -1,5 +1,6 @@
 "use client";
 
+import { passwordPolicy, MIN_PASSWORD_LENGTH, MAX_PASSWORD_BYTES } from "@/lib/passwordPolicy";
 import { scheduleSignInPhonePrompt, consumeSignInPhonePrompt } from "@/lib/phoneVerificationPrompt";
 import axios from "axios";
 import {
@@ -65,6 +66,7 @@ export default function AuthModal({ open, onClose }: Props) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const passwordCheck = passwordPolicy(password);
   const [emailOtp, setEmailOtp] = useState(["", "", "", "", "", ""]);
   const [emailChallengeId, setEmailChallengeId] = useState("");
   const [sendingEmailOtp, setSendingEmailOtp] = useState(false);
@@ -95,6 +97,10 @@ export default function AuthModal({ open, onClose }: Props) {
       }
     }
   }, [open]);
+
+  useEffect(() => {
+    setShowPassword(false);
+  }, [step, open]);
 
   /* Resend timer countdown */
   useEffect(() => {
@@ -311,6 +317,10 @@ export default function AuthModal({ open, onClose }: Props) {
   /* 📝 5. EMAIL SIGNUP */
   const handleEmailSignUp = async () => {
     if (emailRequestInFlight.current) return;
+    if (!passwordCheck.valid) {
+      setErrorMessage(passwordCheck.message);
+      return;
+    }
     emailRequestInFlight.current = true;
     setSendingEmailOtp(true);
     setDevOtpHint(null);
@@ -686,8 +696,10 @@ export default function AuthModal({ open, onClose }: Props) {
                     onClick={() => setShowPassword(!showPassword)}
                     className={styles.passwordToggle}
                     aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-controls={`${inputPrefix}-email_login-password`}
                   >
-                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                    <span>{showPassword ? "Hide" : "Show"}</span>
                   </button>
                 </div>
               </div>
@@ -767,12 +779,37 @@ export default function AuthModal({ open, onClose }: Props) {
                   <Lock size={16} className="text-[var(--text-secondary)]" />
                   <input
                     id={`${inputPrefix}-email_signup-password`} autoComplete="new-password" required
-                    type="password"
-                    placeholder="Password (min 6 characters)"
+                    type={showPassword ? "text" : "password"}
+                    placeholder="Create a password"
+                    aria-describedby={`${inputPrefix}-password-requirements`}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="bg-transparent"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className={styles.passwordToggle}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-controls={`${inputPrefix}-email_signup-password`}
+                  >
+                    {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                    <span>{showPassword ? "Hide" : "Show"}</span>
+                  </button>
+                </div>
+                <div id={`${inputPrefix}-password-requirements`} className={styles.passwordRequirements}>
+                  <p>Use a unique passphrase. Spaces, letters, numbers and symbols are allowed.</p>
+                  <ul>
+                    <li data-met={passwordCheck.longEnough}>
+                      {passwordCheck.longEnough && <CheckCircle2 size={15} aria-hidden="true" />}
+                      At least {MIN_PASSWORD_LENGTH} characters {passwordCheck.longEnough ? "— met" : ""}
+                    </li>
+                    <li data-met={password.length > 0 && passwordCheck.withinLimit}>
+                      {password.length > 0 && passwordCheck.withinLimit && <CheckCircle2 size={15} aria-hidden="true" />}
+                      Up to {MAX_PASSWORD_BYTES} bytes (some characters use multiple bytes)
+                    </li>
+                  </ul>
+                  <p role="status">{password && passwordCheck.message ? passwordCheck.message : passwordCheck.valid ? "Password meets the requirements." : ""}</p>
                 </div>
               </div>
 

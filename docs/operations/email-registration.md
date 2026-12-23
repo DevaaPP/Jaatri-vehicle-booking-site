@@ -14,6 +14,7 @@
 
 - Email OTPs are distinct from phone OTPs, limited to six digits, ten minutes, and five atomic attempts.
 - Only provider-accepted, current challenge IDs can be verified. The user password is activated atomically after verification. Missing delivery configuration or provider errors return a retryable failure; production never simulates an OTP or logs the code.
+- New passwords require 15 or more Unicode code points and no more than 72 UTF-8 bytes (bcrypt limit), with a small local blocklist of obvious common passwords. No mandatory character classes; existing verified passwords remain valid. Both signup and login include accessible show/hide controls. A broader compromised-password screening strategy and migration from bcrypt to a modern memory-hard hash are future improvements.
 - Old pending email registrations need to request a fresh code. Verified existing accounts continue using their existing sign-in method. A previously unverified password is not activated by Google sign-in.
 - Resend cooldown and attempt cap are persisted per user. The existing process-local IP and email rate limits still need a shared/global quota before high-volume public signup.
 - Independently verify actual Resend sender/domain settings and delivery during staging; automated tests use a mocked provider and disposable loopback MongoDB only.

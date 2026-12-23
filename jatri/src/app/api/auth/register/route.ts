@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import User from "@/models/user.model";
 import connectDb from "@/lib/db";
 import { isMailConfigured, sendMail } from "@/lib/mailer";
+import { passwordPolicy } from "@/lib/passwordPolicy";
 import { emailRegistrationTemplate } from "@/lib/emailRegistrationTemplate";
 import { generateSecureOtp, hashOtpCode } from "@/lib/cryptoOtp";
 import { rateLimiter, getClientIp, getRateLimitHeaders } from "@/lib/rateLimit";
@@ -28,9 +29,12 @@ export async function POST(req: NextRequest) {
     const name = body.name.trim();
     const email = body.email.trim().toLowerCase();
     const password = body.password;
-    if (!name || name.length > 100 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-        password.length < 6 || Buffer.byteLength(password, "utf8") > 72) {
-      return NextResponse.json({ message: "Enter a valid name, email and password (6 characters minimum, up to 72 bytes)." }, { status: 400 });
+    if (!name || name.length > 100 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return NextResponse.json({ message: "Enter a valid name and email address." }, { status: 400 });
+    }
+    const passwordCheck = passwordPolicy(password);
+    if (!passwordCheck.valid) {
+      return NextResponse.json({ message: passwordCheck.message }, { status: 400 });
     }
     // Never create an account for an OTP that cannot be dispatched.
     if (!isMailConfigured() && process.env.NODE_ENV !== "development") return unavailable();

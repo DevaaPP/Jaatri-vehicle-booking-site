@@ -43,6 +43,14 @@ describe.skipIf(!uri)("email registration against isolated MongoDB", () => {
     configured.mockReturnValue(true);
     check.mockReturnValue({ allowed: true });
   });
+  it("rejects weak new passwords before sending or persisting a challenge", async () => {
+    for (const invalid of ["short123!", "passwordpassword", "🌿".repeat(19)]) {
+      const address = email();
+      expect((await signup(address, invalid)).status).toBe(400);
+      expect(await User.findOne({ email: address })).toBeNull();
+    }
+    expect(sendMail).not.toHaveBeenCalled();
+  });
   it("does not create a registration if mail configuration is missing", async () => {
     const address = email();
     configured.mockReturnValue(false);
