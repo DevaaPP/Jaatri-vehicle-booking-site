@@ -2,11 +2,19 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { adminTools } from "./AdminShortcuts";
 import { ArrowLeft, LogOut } from "lucide-react";
 import type { ReactNode } from "react";
 import { useSignOut } from "@/shared/hooks/useSignOut";
 import styles from "./admin-ui.module.css";
+
+const nav = [
+  { title: "Overview", href: "/admin/dashboard", routes: ["/admin/dashboard"] },
+  { title: "Verification", href: "/admin/dashboard#verification", routes: ["/admin/vendors", "/admin/vehicles", "/admin/students"] },
+  { title: "Payments", href: "/admin/dashboard#payments", routes: ["/admin/withdrawals"] },
+  { title: "Pricing", href: "/admin/dashboard#pricing-controls", routes: ["/admin/pricing", "/admin/coupons"] },
+  { title: "Support", href: "/admin/dashboard#team-support", routes: ["/admin/support", "/admin/staff"] },
+  { title: "Safety & audit", href: "/admin/dashboard#safety-audit", routes: ["/admin/safety", "/admin/activity"] },
+] as const;
 
 const reviewOutcomeKey = "jaatri-admin-review-outcome";
 const reviewOutcomes = {
@@ -32,9 +40,9 @@ export function consumeAdminReviewOutcome() {
 export default function AdminChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { isSigningOut, signOutError, handleSignOut } = useSignOut();
-  const nav = [{ key: "dashboard", title: "Overview" }, ...adminTools];
   return (
     <div className={styles.shell}>
+      {pathname === "/admin/dashboard" && <a href="#admin-content" className={styles.skipDesk}>Skip to dashboard</a>}
       <header className={styles.header}>
         <div className={styles.headerInner}>
           <Link href="/admin/dashboard" className={styles.brand}>
@@ -49,9 +57,9 @@ export default function AdminChrome({ children }: { children: ReactNode }) {
         </div>
         {signOutError && <p role="alert">{signOutError}</p>}
         <nav className={styles.adminNav} aria-label="Admin sections">
-          {nav.map(({ key, title }) => {
-            const href = `/admin/${key}`;
-            return <Link key={key} href={href} aria-current={pathname === href ? "page" : undefined}>{title}</Link>;
+          {nav.map(({ href, title, routes }) => {
+            const inSection = routes.some((route) => pathname === route || pathname?.startsWith(`${route}/`));
+            return <Link key={href} href={href} aria-current={pathname === href ? "page" : inSection ? "location" : undefined}>{title}</Link>;
           })}
         </nav>
       </header>

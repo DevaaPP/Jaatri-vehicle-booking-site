@@ -27,3 +27,22 @@ export function conversation(ticket: any) {
 export function requesterCaseSummary(ticket: any) {
   return { ...caseSummary(ticket), linkedRideId: ticket.booking ? String(ticket.booking) : undefined };
 }
+
+// Staff-only projection. Ownership is relative to the authenticated reviewer,
+// never expose requester/assignee IDs or private operational reasons to riders.
+export function staffCaseSummary(ticket: any, actorId: string) {
+  return { ...caseSummary(ticket), ownership: !ticket.assignedTo ? "unassigned" : String(ticket.assignedTo)===actorId ? "mine" : "other" };
+}
+export function staffConversation(ticket: any, actorId: string) {
+  const timeline = Array.isArray(ticket.events) ? ticket.events : [];
+  return {
+    ...conversation(ticket),
+    ...staffCaseSummary(ticket, actorId),
+    events: timeline.slice(-100).map((event: any)=>({
+      action: String(event.action || ""), at: event.at,
+      by: String(event.actor)===actorId ? "You" : String(event.actor)===String(ticket.requester) ? "Requester" : "Staff",
+      ...(event.reason ? {reason:String(event.reason).slice(0,240)} : {}),
+    })),
+    olderEvents: Math.max(0,timeline.length-100),
+  };
+}

@@ -9,24 +9,24 @@ export const adminTools = [
   { key: "coupons", title: "Coupons", description: "Draft and publish first-ride offers for new riders.", icon: TicketPercent },
   { key: "students", title: "Student reviews", description: "Review enrollment evidence and decide applications.", icon: GraduationCap },
   { key: "safety", title: "Safety incidents", description: "Triage reports without clearing an active alert.", icon: ShieldAlert },
-  { key: "withdrawals", title: "Withdrawals", description: "Check payout status without exposing bank details.", icon: Wallet },
+  { key: "withdrawals", title: "Withdrawals", description: "Review withdrawal status and exceptions.", icon: Wallet },
   { key: "activity", title: "Audit log", description: "See who changed what, when and why.", icon: ClipboardList },
-] satisfies { key: string; title: string; description: string; icon: LucideIcon }[];
+] as const satisfies readonly { key: string; title: string; description: string; icon: LucideIcon }[];
 
-export function AdminShortcuts() {
-  return <section aria-labelledby="admin-tools-title">
-    <div className={styles.sectionTop}>
-      <div><p className={styles.eyebrow}>Control center</p><h2 className={styles.sectionTitle} id="admin-tools-title">Manage Jaatri</h2></div>
-    </div>
-    <ul className={styles.toolsGrid}>
-      {adminTools.map(({ key, title, description, icon: Icon }) => <li key={key}>
-        <Link className={styles.toolCard} href={`/admin/${key}`}>
-          <Icon size={20} aria-hidden="true" className={styles.toolIcon} />
-          <strong>{title}</strong>
-          <span className={styles.secondary}>{description}</span>
-          <ArrowUpRight size={16} aria-hidden="true" className={styles.toolArrow} />
+type ToolKey = typeof adminTools[number]["key"];
+
+export function AdminToolLinks({ tools }: { tools: readonly ToolKey[] }) {
+  return <ul className={styles.directoryLinks}>
+    {tools.map((id) => {
+      const item = adminTools.find(({ key }) => key === id)!;
+      const { title, description, icon: Icon } = item;
+      return <li key={id}>
+        <Link className={styles.directoryLink} href={`/admin/${id}`}>
+          <Icon size={18} aria-hidden="true" />
+          <span><strong>{title}</strong><small>{description}</small></span>
+          <ArrowUpRight size={15} aria-hidden="true" />
         </Link>
-      </li>)}
-    </ul>
-  </section>;
+      </li>;
+    })}
+  </ul>;
 }

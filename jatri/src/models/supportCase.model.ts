@@ -10,6 +10,7 @@ const message = new Schema({
 const event = new Schema({
   actor: { type: Schema.Types.ObjectId, ref: "User", required: true },
   action: { type: String, required: true },
+  reason: { type: String, maxlength: 240 },
   at: { type: Date, default: Date.now },
 }, { _id: false });
 const schema = new Schema({

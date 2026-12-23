@@ -10,7 +10,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { RootState, AppDispatch } from "@/redux/store";
 import { setUserData } from "@/redux/userSlice";
 import axios from "axios";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, MotionConfig } from "framer-motion";
 import {
   User,
   Mail,
@@ -33,16 +33,17 @@ import {
   LogOut,
 } from "lucide-react";
 import AccessibleDialog from "@/shared/components/AccessibleDialog";
-import RiderPageHead from "@/features/rider/components/RiderPageHead";
+import useGetMe from "@/shared/hooks/useGetMe";
 import Nav from "@/shared/components/Nav";
 import Footer from "@/shared/components/Footer";
 import { useTranslation } from "@/context/LanguageContext";
-import { validateStudentEmail } from "@/lib/studentVerification";
+import Link from "next/link";
 import { normalizeIndianMobile } from "@/lib/phoneVerificationPrompt";
 import { useSession } from "next-auth/react";
 import useSignInNavigation from "@/features/auth/useSignInNavigation";
 import { useSignOut } from "@/shared/hooks/useSignOut";
-import ReferralShareCard from "@/features/referral/components/ReferralShareCard";
+import { Gift, Phone, Settings, Wallet, LifeBuoy } from "lucide-react";
+import { studentStatusLabel } from "@/lib/studentProfileStatus";
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -56,6 +57,19 @@ export default function ProfilePage() {
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState("");
   const openSignIn = useSignInNavigation();
+  const { refetch } = useGetMe(false);
+  const [profileFetchFailed, setProfileFetchFailed] = useState(false);
+  const [profileFetching, setProfileFetching] = useState(false);
+  const hasCurrentProfile = Boolean(userData && session?.user?.id && String(userData._id) === session.user.id);
+  const refreshProfile = async () => {
+    setProfileFetching(true); setProfileFetchFailed(false);
+    try { if (!await refetch()) setProfileFetchFailed(true); }
+    finally { setProfileFetching(false); }
+  };
+  useEffect(() => {
+    if (sessionStatus === "authenticated" && !hasCurrentProfile) void refreshProfile();
+  }, [sessionStatus, session?.user?.id, hasCurrentProfile]);
+
 
   /* ── WOMEN'S SAFETY MATCHING STATE ── */
   const [safetyProfile, setSafetyProfile] = useState<{
@@ -65,28 +79,17 @@ export default function ProfilePage() {
   const [updatingSafety, setUpdatingSafety] = useState(false);
   const [safetyMessage, setSafetyMessage] = useState<string | null>(null);
 
-  /* ── STUDENT PROGRAM STATE ── */
-  const [studentData, setStudentData] = useState<any | null>(null);
-  const [loadingStudent, setLoadingStudent] = useState(false);
-  const [showStudentModal, setShowStudentModal] = useState(false);
-  const [studentStep, setStudentStep] = useState<1 | 2 | 3>(1);
-  const [institutionName, setInstitutionName] = useState("");
-  const [verifyMethod, setVerifyMethod] = useState<
-    "institutional_email" | "student_id" | "enrollment_document"
-  >("institutional_email");
-  const [eduEmail, setEduEmail] = useState("");
-  const [studentFullName, setStudentFullName] = useState("");
-  const [studentIdNumber, setStudentIdNumber] = useState("");
-  const [studentEvidence, setStudentEvidence] = useState<File | null>(null);
-  const [studentEvidenceId, setStudentEvidenceId] = useState<string | null>(null);
-  const [documentType, setDocumentType] = useState("Bonafide Certificate");
-  const [academicYear, setAcademicYear] = useState("2026-2027");
-  const [submittingStudent, setSubmittingStudent] = useState(false);
-  const [studentError, setStudentError] = useState<string | null>(null);
-  const [verifiedResult, setVerifiedResult] = useState<any | null>(null);
-  const [studentOtp, setStudentOtp] = useState("");
-  const [studentRequiresOtp, setStudentRequiresOtp] = useState(false);
-  const [studentResendCooldown, setStudentResendCooldown] = useState(0);
+  const [studentStatus, setStudentStatus] = useState<string | null>(null);
+  const [studentStatusUnavailable, setStudentStatusUnavailable] = useState(false);
+  useEffect(() => {
+    setStudentStatus(null); setStudentStatusUnavailable(false);
+    if (sessionStatus !== "authenticated") return;
+    const controller = new AbortController();
+    axios.get("/api/user/verify-student", { signal: controller.signal })
+      .then(({ data }) => { if (data.success) setStudentStatus(data.status); else setStudentStatusUnavailable(true); })
+      .catch(() => { if (!controller.signal.aborted) setStudentStatusUnavailable(true); });
+    return () => controller.abort();
+  }, [sessionStatus, session?.user?.id]);
 
   /* ── FAMILY ACCOUNT STATE ── */
   const [family, setFamily] = useState<any | null>(null);
@@ -135,6 +138,7 @@ export default function ProfilePage() {
   };
 
   useEffect(() => {
+    if (sessionStatus !== "authenticated") return;
     axios
       .get("/api/user/safety-matching")
       .then((res) => {
@@ -146,7 +150,7 @@ export default function ProfilePage() {
         }
       })
       .catch(() => {});
-  }, []);
+  }, [sessionStatus]);
 
   const handleToggleWomenSafety = async (enabled: boolean) => {
     try {
@@ -163,7 +167,7 @@ export default function ProfilePage() {
         setSafetyMessage(res.data.message || "Safety preferences updated successfully.");
       }
     } catch (err: any) {
-      alert(err.response?.data?.message || "Failed to update safety preference");
+      setSafetyMessage(err.response?.data?.message || "Failed to update safety preference. Please try again.");
     } finally {
       setUpdatingSafety(false);
     }
@@ -183,122 +187,9 @@ export default function ProfilePage() {
     }
   };
 
-  const fetchStudentStatus = async () => {
-    try {
-      setLoadingStudent(true);
-      const res = await axios.get("/api/user/verify-student");
-      if (res.data.success) {
-        setStudentData(res.data);
-      }
-    } catch (err) {
-      console.error("Fetch student status error:", err);
-    } finally {
-      setLoadingStudent(false);
-    }
-  };
-
   useEffect(() => {
-    fetchFamily();
-    fetchStudentStatus();
-  }, []);
-
-  const handleVerifyStudent = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setStudentError(null);
-
-    if (!institutionName.trim()) {
-      setStudentError("Please enter your college or university name.");
-      return;
-    }
-
-    if (verifyMethod === "institutional_email") {
-      const emailValidation = validateStudentEmail(eduEmail);
-      if (!emailValidation.isValid) {
-        setStudentError(
-          emailValidation.reason ||
-            "Please enter a valid accredited institutional email (.edu / .ac.in / .edu.in / .res.in)."
-        );
-        return;
-      }
-
-      if (studentRequiresOtp && (!studentOtp.trim() || studentOtp.trim().length < 6)) {
-        setStudentError("Please enter the 6-digit confirmation code.");
-        return;
-      }
-    } else if (verifyMethod === "student_id") {
-      if (!studentFullName.trim() || !studentIdNumber.trim()) {
-        setStudentError("Please provide your full student name and Student ID / Roll number.");
-        return;
-      }
-    } else if (verifyMethod === "enrollment_document") {
-      if (!studentFullName.trim()) {
-        setStudentError("Please provide your student name.");
-        return;
-      }
-    }
-
-    if (verifyMethod !== "institutional_email" && (!studentIdNumber.trim() || !studentEvidence)) {
-      setStudentError("Enter your student ID and choose a current enrollment image."); return;
-    }
-    try {
-      setSubmittingStudent(true);
-      const payload: any = {
-        method: verifyMethod,
-        institutionName: institutionName.trim(),
-        eduEmail: eduEmail.trim(),
-        studentName: studentFullName.trim(),
-        studentIdNumber: studentIdNumber.trim(),
-        documentType,
-        academicYear,
-      };
-
-      if (verifyMethod === "institutional_email") {
-        if (!studentRequiresOtp) {
-          payload.action = "send_otp";
-        } else {
-          payload.action = "verify_otp";
-          payload.otp = studentOtp.trim();
-        }
-      }
-
-      if (verifyMethod !== "institutional_email" && studentEvidence) {
-        if (studentEvidenceId) payload.evidenceId = studentEvidenceId;
-        else {
-          const form = new FormData(); form.append("evidence", studentEvidence);
-          const upload = await axios.post("/api/user/student-evidence", form);
-          payload.evidenceId = upload.data.evidenceId; setStudentEvidenceId(upload.data.evidenceId);
-        }
-      }
-      const res = await axios.post("/api/user/verify-student", payload);
-
-      if (res.data.success) {
-        if (res.data.requiresOtp) {
-          setStudentRequiresOtp(true);
-          setStudentResendCooldown(60);
-          const timer = setInterval(() => {
-            setStudentResendCooldown((prev) => {
-              if (prev <= 1) {
-                clearInterval(timer);
-                return 0;
-              }
-              return prev - 1;
-            });
-          }, 1000);
-        } else {
-          setStudentEvidence(null); setStudentEvidenceId(null);
-          setVerifiedResult(res.data);
-          setStudentStep(3);
-          fetchStudentStatus();
-        }
-      } else {
-        setStudentError(res.data.message || "Verification failed. Please check your details.");
-      }
-    } catch (err: any) {
-      setStudentError(err.response?.data?.message || "Failed to submit verification. Please try again.");
-    } finally {
-      setSubmittingStudent(false);
-    }
-  };
+    if (sessionStatus === "authenticated") fetchFamily();
+  }, [sessionStatus]);
 
   const handleAddMember = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -371,7 +262,7 @@ export default function ProfilePage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving || !name.trim()) return;
+    if (saving || !name.trim() || name.trim() === userData?.name) return;
 
     try {
       setSaving(true);
@@ -395,362 +286,101 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="w-full min-h-screen bg-[var(--background)] text-[var(--text-primary)] flex flex-col justify-between font-sans transition-colors duration-200">
+    <MotionConfig reducedMotion="user">
+    <div className="w-full min-h-screen bg-[var(--background)] text-[var(--text-primary)] flex flex-col font-sans">
       <Nav />
+      <main tabIndex={-1} className="relative z-10 mx-auto w-full min-w-0 max-w-[56rem] flex-1 px-4 pb-20 pt-24 sm:px-7 sm:pt-28">
+        <header className="mb-5">
+          <h1 className="text-[clamp(1.75rem,5vw,2.5rem)] font-bold leading-tight tracking-tight">Your profile</h1>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">Manage your personal information and account preferences.</p>
+        </header>
 
-      <main tabIndex={-1} className="relative z-10 mx-auto w-full max-w-[56rem] flex-1 px-4 pb-16 pt-24 sm:px-7 sm:pt-28">
-        <RiderPageHead current="/profile"
-          title="Your profile"
-          description="Update your details and manage family rides and student benefits."
-        />
-
-        {!userData && !session?.user && sessionStatus === "unauthenticated" ? (
-          <div className="bg-[var(--surface-raised)] rounded-[14px] border border-[var(--border-default)] p-8 text-center shadow-xs">
-            <div className="w-16 h-16 rounded-[12px] bg-[var(--surface-subtle)] text-[#213650] dark:text-[#A8E0C0] flex items-center justify-center mx-auto mb-4">
-              <User size={30} />
-            </div>
-            <h2 className="text-xl font-bold text-[var(--text-primary)] mb-2">
-              Sign in to your Jaatri Account
-            </h2>
-            <p className="text-sm text-[var(--text-secondary)] mb-6 max-w-sm mx-auto">
-              Manage your personal credentials, student passes, family ride members, and data privacy settings.
-            </p>
-            <button
-              type="button"
-              onClick={() => openSignIn()}
-              className="px-6 py-3 rounded-[8px] bg-[#213650] hover:bg-[#142238] text-white font-bold text-sm transition cursor-pointer"
-            >
-              Sign In with Mobile
-            </button>
-
-          </div>
+        {sessionStatus === "unauthenticated" ? (
+          <section className="space-y-3 rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-5">
+            <h2 className="text-lg font-bold">Sign in to your Jaatri account</h2>
+            <p className="text-sm text-[var(--text-secondary)]">Sign in to manage your personal information and benefits.</p>
+            <button type="button" onClick={() => openSignIn()} className="min-h-11 rounded-lg bg-[var(--action-bg)] text-[var(--action-fg)] px-4 font-semibold">Sign in</button>
+          </section>
+        ) : sessionStatus === "loading" || !hasCurrentProfile ? (
+          <section className="space-y-3 rounded-xl border border-[var(--border-default)] bg-[var(--surface-raised)] p-5">
+            {profileFetchFailed ? <>
+              <p role="alert">We could not load your profile. Please try again.</p>
+              <button type="button" disabled={profileFetching} onClick={() => void refreshProfile()} className="min-h-11 rounded-lg border border-[var(--border-default)] px-4">Retry</button>
+            </> : <p role="status">Loading your profile…</p>}
+          </section>
         ) : (
           <>
-            <a href="/help/requests" className="mb-4 inline-flex min-h-11 items-center rounded-lg bg-[var(--surface-raised)] px-4 text-sm font-semibold text-[var(--text-primary)] hover:underline">Help centre</a>
-            {/* Profile Card */}
-            <motion.div
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="bg-[var(--surface-raised)] rounded-[14px] border border-[var(--border-default)] overflow-hidden"
-            >
-              <form onSubmit={handleSave} className="p-4 sm:p-8 space-y-5 sm:space-y-6">
-            
-            {/* Header Avatar info */}
-            <div className="flex items-center gap-3.5 sm:gap-4 pb-5 sm:pb-6 border-b border-[#b3c8ca]/60 dark:border-[#4e697f]">
-              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-[10px] bg-[#142238] dark:bg-[#365671] text-white flex items-center justify-center font-bold text-xl sm:text-2xl shrink-0">
-                {userData?.name?.charAt(0).toUpperCase()}
-              </div>
-              <div className="min-w-0">
-                <h2 className="text-base sm:text-lg font-bold text-[var(--text-primary)] leading-tight truncate">{userData?.name}</h2>
-                <div className="flex flex-wrap gap-1.5 sm:gap-2 items-center mt-1">
-                  <span className="inline-flex items-center gap-1 bg-[var(--surface-subtle)] text-[#142238] dark:text-[#91f2ce] text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-[4px] border border-[var(--border-default)]">
-                    {userData?.role}
-                  </span>
-                  {userData?.role === "vendor" && (
-                    <span className="inline-flex items-center gap-1 bg-[var(--surface-raised)] text-[#142238] dark:text-[#91f2ce] text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-[4px] border border-[var(--border-default)]">
-                      {userData?.vendorStatus}
-                    </span>
-                  )}
+            <section className="min-w-0 rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-4 sm:p-6" aria-labelledby="identity-heading">
+              <div className="flex items-start gap-3 border-b border-[var(--border-default)] pb-4">
+                <div aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-xl bg-[var(--action-bg)] text-[var(--action-fg)] font-bold text-xl">{userData?.name?.charAt(0).toUpperCase() || "J"}</div>
+                <div className="min-w-0 flex-1">
+                  <h2 id="identity-heading" className="break-words font-bold text-lg">{userData?.name || "Your account"}</h2>
+                  <p className="mt-1 text-sm text-[var(--text-secondary)] capitalize">{userData?.role === "user" ? "Rider account" : userData?.role === "vendor" ? "Partner account" : `${userData?.role || "Jaatri"} account`}{userData?.role === "vendor" && userData.vendorStatus ? ` · ${userData.vendorStatus}` : ""}</p>
                 </div>
               </div>
-            </div>
-
-            {/* Editable Fields */}
-            <div className="space-y-4">
-              {/* Name field */}
-              <div>
-                <label htmlFor="profile-display-name" className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-widest block mb-2">Display Name</label>
-                <div className="flex items-center gap-3 bg-white dark:bg-[#142238] border border-[var(--border-default)] rounded-[8px] px-4 py-3 focus-within:border-[#142238] dark:focus-within:border-[#365671] focus-within:ring-2 focus-within:ring-[#142238]/10 transition-all">
-                  <User size={16} className="text-[var(--text-secondary)] shrink-0" />
-                  <input
-                    type="text"
-                    required
-                    id="profile-display-name" autoComplete="name"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Enter your name"
-                    className="flex-1 bg-transparent text-sm font-semibold text-[var(--text-primary)] placeholder:text-[#4d6374]/60 dark:placeholder:text-[#b3cbd1]/40 outline-none"
-                  />
+              <form onSubmit={handleSave} className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                <div className="min-w-0">
+                  <label htmlFor="profile-display-name" className="block mb-1 text-sm font-semibold">Display name</label>
+                  <input id="profile-display-name" autoComplete="name" type="text" required value={name} onChange={(event) => setName(event.target.value)} className="w-full min-w-0 min-h-11 rounded-lg border border-[var(--border-interactive)] bg-[var(--surface)] px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]" />
                 </div>
-              </div>
-
-            </div>
-
-            {/* Read-Only Meta Information */}
-            <div className="bg-white/70 dark:bg-[#263d54]/70 border border-[var(--border-default)] rounded-[10px] p-4 sm:p-5 space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs font-semibold text-[var(--text-secondary)] gap-0.5 sm:gap-2">
-                <span className="flex items-center gap-2 shrink-0">
-                  <Mail size={14} className="text-[var(--text-secondary)] shrink-0" /> Email Address
-                </span>
-                <span className="font-mono text-[var(--text-primary)] break-all sm:break-normal text-right sm:text-left">{userData?.email}</span>
-              </div>
-
-              <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
-                <span className="flex items-center gap-2">
-                  <Award size={14} className="text-[var(--text-secondary)] shrink-0" /> Account Type
-                </span>
-                <span className="text-[var(--text-primary)] uppercase tracking-wide">{userData?.role}</span>
-              </div>
-
-              <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
-                <span className="flex items-center gap-2">
-                  <Calendar size={14} className="text-[var(--text-secondary)] shrink-0" /> Created At
-                </span>
-                <span className="text-[var(--text-primary)]">
-                  {userData?.createdAt ? new Date(userData.createdAt).toLocaleDateString("en-IN", {
-                    day: "2-digit",
-                    month: "short",
-                    year: "numeric",
-                  }) : "—"}
-                </span>
-              </div>
-            </div>
-
-            {saveError && <p role="alert" className="text-sm font-semibold">{saveError}</p>}
-            {/* Save Button */}
-            <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-3">
-              <AnimatePresence>
-                {saved && (
-                  <motion.span role="status"
-                    initial={{ opacity: 0, x: 8 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0 }}
-                    className="text-xs font-bold text-[#142238] dark:text-[#91f2ce] flex items-center justify-center gap-1.5"
-                  >
-                    <Check size={14} /> Changes saved
-                  </motion.span>
-                )}
-              </AnimatePresence>
-
-              <motion.button
-                type="submit"
-                whileTap={{ scale: 0.97 }}
-                disabled={saving || !name.trim()}
-                className="w-full sm:w-auto bg-[#142238] hover:bg-[#101c2f] dark:bg-[#365671] dark:hover:bg-[#406780] disabled:opacity-40 text-white font-bold text-sm px-6 py-3 rounded-[8px] flex items-center justify-center gap-2 transition-all cursor-pointer"
-              >
-                {saving ? (
-                  <>
-                    <Loader2 size={16} className="animate-spin" />
-                    Saving...
-                  </>
-                ) : (
-                  <>
-                    <Save size={16} />
-                    Save Changes
-                  </>
-                )}
-              </motion.button>
-            </div>
-
-          </form>
-        </motion.div>
-
-        {/* 🎓 STUDENT BENEFITS CARD (ANNUAL 12-MONTH BENEFIT) */}
-        <motion.div
-          initial={{ opacity: 0, y: 15 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.05 }}
-          className="mt-6 sm:mt-8 bg-[var(--surface-raised)] rounded-[14px] border border-[var(--border-default)] overflow-hidden"
-        >
-          <div className="p-4 sm:p-8 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#b3c8ca]/60 dark:border-[#4e697f]">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-[10px] bg-[var(--surface-subtle)] text-[#142238] dark:text-[#91f2ce] flex items-center justify-center font-bold shrink-0">
-                  <GraduationCap size={24} />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-base sm:text-lg font-bold text-[var(--text-primary)] leading-tight">
-                      {t("student.programTitle", "Jaatri Student Benefits")}
-                    </h3>
-                    <span className="text-[10px] font-bold uppercase tracking-wider bg-[var(--surface-subtle)] text-[#142238] dark:text-[#91f2ce] border border-[var(--border-default)] px-2 py-0.5 rounded-[4px]">
-                      10% OFF
-                    </span>
-                  </div>
-                  <p className="text-xs text-[var(--text-secondary)] font-medium mt-0.5">
-                    {t("student.bannerSubtitle", "Save 10% on eligible rides (up to ₹50 per ride) for 12 months.")}
-                  </p>
-                </div>
-              </div>
-
-              {/* Status Badge */}
-              <div className="flex items-center gap-2">
-                {studentData?.status === "verified" ? (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-[var(--surface-subtle)] border border-[var(--border-default)] text-[#142238] dark:text-[#91f2ce] text-xs font-bold">
-                    <Check size={14} className="text-[#142238] dark:text-[#91f2ce]" />
-                    {t("student.verified", "Status: Verified")}
-                  </span>
-                ) : studentData?.status === "pending" ? (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 text-xs font-bold">
-                    <Clock size={14} className="text-amber-600 dark:text-amber-400 animate-pulse" />
-                    Status: Pending Review
-                  </span>
-                ) : studentData?.status === "rejected" ? (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-[#faebe8] dark:bg-[#341814] border border-[#E34222]/30 dark:border-[#E06A50]/40 text-[#a03226] dark:text-[#ff9d89] text-xs font-bold">
-                    <AlertCircle size={14} className="text-[#a03226] dark:text-[#ff9d89]" />
-                    Status: Not Approved
-                  </span>
-                ) : studentData?.status === "expired" ? (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-[#faebe8] dark:bg-[#341814] border border-[#E34222]/30 dark:border-[#E06A50]/40 text-[#a03226] dark:text-[#ff9d89] text-xs font-bold">
-                    <AlertCircle size={14} className="text-[#a03226] dark:text-[#ff9d89]" />
-                    {t("student.expired", "Status: Expired")}
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-[var(--surface-raised)] border border-[var(--border-default)] text-[var(--text-secondary)] text-xs font-bold">
-                    {t("student.notVerified", "Not Verified")}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Verified Active State */}
-            {studentData?.status === "verified" ? (
-              <div className="space-y-4">
-                <div className="p-4 bg-white/70 dark:bg-[#263d54]/70 border border-[var(--border-default)] rounded-[10px] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2 text-[#142238] dark:text-[#91f2ce] font-bold text-sm">
-                      <Sparkles size={16} className="text-[#142238] dark:text-[#91f2ce]" />
-                      10% Student Concession Active
-                    </div>
-                    <p className="text-xs text-[#142238] dark:text-[#b3cbd1] mt-1">
-                      {t("student.validUntil", "Verified until")}{" "}
-                      <span className="font-bold underline text-[var(--text-primary)]">
-                        {studentData.verification?.expiresAt
-                          ? new Date(studentData.verification.expiresAt).toLocaleDateString("en-IN", {
-                              day: "2-digit",
-                              month: "long",
-                              year: "numeric",
-                            })
-                          : "12 Months"}
-                      </span>{" "}
-                      ({studentData.daysRemaining} {t("student.days", "days")} remaining)
-                    </p>
-                    {studentData.verification?.institutionName && (
-                      <p className="text-[11px] text-[#142238] dark:text-[#406780] font-semibold mt-0.5">
-                        🏛️ {studentData.verification.institutionName}
-                      </p>
-                    )}
-                  </div>
-
-                  {studentData.canReverify && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setStudentStep(1);
-                        setShowStudentModal(true);
-                      }}
-                      className="shrink-0 bg-[#142238] hover:bg-[#101c2f] dark:bg-[#365671] dark:hover:bg-[#406780] text-white text-xs font-bold px-4 py-2.5 rounded-[8px] transition cursor-pointer"
-                    >
-                      {t("student.reverify", "Re-verify Student Status")}
-                    </button>
-                  )}
-                </div>
-
-                {studentData.daysRemaining <= 30 && (
-                  <div className="p-3.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded-[8px] flex items-center gap-2.5 text-xs text-amber-900 dark:text-amber-200 font-medium">
-                    <Clock size={16} className="text-amber-600 dark:text-amber-400 shrink-0" />
-                    <span>
-                      {t("student.expiresIn", "Student status expires in")}{" "}
-                      <b>{studentData.daysRemaining} {t("student.days", "days")}</b>.{" "}
-                      {t("student.reverifyNotice", "Re-verify now to continue receiving your annual student discount.")}
-                    </span>
-                  </div>
-                )}
-              </div>
-            ) : studentData?.status === "pending" ? (
-              <div className="p-4 bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded-[10px] space-y-2">
-                <div className="flex items-center gap-2 text-amber-900 dark:text-amber-300 font-bold text-sm">
-                  <Clock size={16} className="text-amber-600 dark:text-amber-400" />
-                  Student Application Under Administrative Review
-                </div>
-                <p className="text-xs text-amber-800 dark:text-amber-400 leading-relaxed">
-                  Your student credentials for <b>{studentData.verification?.institutionName || "your institution"}</b> have been submitted. An administrator will review and verify your enrollment within 24–48 hours.
-                </p>
-                <div className="pt-1 text-[11px] text-amber-700 dark:text-amber-500 font-medium">
-                  Submitted Method: {studentData.verification?.verificationMethod === "student_id" ? "Student ID Card" : "Enrollment / Bonafide Document"}
-                </div>
-              </div>
-            ) : studentData?.status === "rejected" ? (
-              <div className="p-4 bg-[#faebe8] dark:bg-[#341814] border border-[#E34222]/30 dark:border-[#E06A50]/40 rounded-[10px] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2 text-[#a03226] dark:text-[#ff9d89] font-bold text-sm">
-                    <AlertCircle size={16} className="text-[#a03226] dark:text-[#ff9d89]" />
-                    Verification Request Not Approved
-                  </div>
-                  <p className="text-xs text-[#a03226] dark:text-[#ff9d89] mt-1">
-                    Reason: {studentData.verification?.rejectionReason || "Could not verify credentials with official records."}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStudentStep(1);
-                    setStudentRequiresOtp(false);
-                    setStudentOtp("");
-                    setShowStudentModal(true);
-                  }}
-                  className="shrink-0 bg-[#142238] hover:bg-[#101c2f] dark:bg-[#365671] dark:hover:bg-[#406780] text-white text-xs font-bold px-4 py-2.5 rounded-[8px] transition cursor-pointer"
-                >
-                  Re-apply
+                <button type="submit" aria-busy={saving} disabled={saving || !name.trim() || name.trim() === userData?.name} className="min-h-11 rounded-lg bg-[var(--action-bg)] text-[var(--action-fg)] px-4 font-semibold disabled:opacity-60 flex items-center justify-center gap-2">
+                  {saving ? <Loader2 size={16} aria-hidden="true" className="motion-safe:animate-spin" /> : <Save size={16} aria-hidden="true" />}
+                  {saving ? "Saving…" : "Save changes"}
                 </button>
-              </div>
-            ) : studentData?.status === "expired" ? (
-              <div className="p-4 bg-[#faebe8] dark:bg-[#341814] border border-[#E34222]/30 dark:border-[#E06A50]/40 rounded-[10px] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2 text-[#a03226] dark:text-[#ff9d89] font-bold text-sm">
-                    <AlertCircle size={16} className="text-[#a03226] dark:text-[#ff9d89]" />
-                    Student Status Expired
-                  </div>
-                  <p className="text-xs text-[#a03226] dark:text-[#ff9d89] mt-1">
-                    Your 12-month annual student discount has concluded. Re-verify your enrollment to resume 10% off on all eligible rides.
-                  </p>
+                {saveError && <p role="alert" className="text-sm font-semibold sm:col-span-2">{saveError}</p>}
+                {saved && <p role="status" className="text-sm sm:col-span-2">Changes saved.</p>}
+              </form>
+              <dl className="mt-5 divide-y divide-[var(--border-default)]">
+                <div className="grid min-w-0 grid-cols-1 gap-1 py-3 sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)] sm:gap-3">
+                  <dt className="flex items-center gap-2 text-sm font-semibold"><Mail size={16} aria-hidden="true" className="shrink-0" /> Email address</dt>
+                  <dd className="min-w-0 text-sm break-all text-[var(--text-secondary)]">{userData?.email || "Not added"}{userData?.isEmailVerified && <span className="block mt-1 font-medium text-[var(--text-primary)]">Verified</span>}</dd>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStudentStep(1);
-                    setShowStudentModal(true);
-                  }}
-                  className="shrink-0 bg-[#E34222] hover:bg-[#E34222]/90 dark:bg-[#E06A50] dark:hover:bg-[#E06A50]/90 text-white text-xs font-bold px-4 py-2.5 rounded-[8px] transition cursor-pointer"
-                >
-                  {t("student.verifyAgain", "Verify Again")}
-                </button>
-              </div>
-            ) : (
-              <div className="p-4 sm:p-5 bg-white/70 dark:bg-[#263d54]/70 border border-[var(--border-default)] rounded-[10px] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <p className="text-xs text-[var(--text-primary)] font-medium">
-                    Verified university and college students receive an automatic <b>10% discount</b> (capped at ₹50) on every regular ride for 1 full year.
-                  </p>
-                  <p className="text-[11px] text-[var(--text-secondary)]">
-                    {t("student.noStackingNotice", "Cannot be stacked with promo codes. Minimum ride fare ₹100.")}
-                  </p>
+                <div className="grid min-w-0 grid-cols-1 gap-1 py-3 sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)] sm:gap-3">
+                  <dt className="flex items-center gap-2 text-sm font-semibold"><Phone size={16} aria-hidden="true" className="shrink-0" /> Mobile number</dt>
+                  <dd className="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[var(--text-secondary)]">
+                    <span className="break-words">{userData?.mobileNumber ? `+91 ${normalizeIndianMobile(userData.mobileNumber)}` : "Not added"}{userData?.isMobileVerified ? " · Verified" : ""}</span>
+                    {!userData?.isMobileVerified && !["admin", "support"].includes(userData?.role || "") && <button type="button" className="min-h-11 font-semibold underline underline-offset-4 text-[var(--text-primary)]" onClick={() => window.dispatchEvent(new CustomEvent("open-phone-link-modal"))}>Verify mobile number</button>}
+                  </dd>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStudentStep(1);
-                    setShowStudentModal(true);
-                  }}
-                  className="shrink-0 bg-[#142238] hover:bg-[#101c2f] dark:bg-[#365671] dark:hover:bg-[#406780] text-white text-xs font-bold px-5 py-3 rounded-[8px] transition flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <GraduationCap size={16} />
-                  {t("student.applyNow", "Apply for Student Discount")}
-                </button>
+                <div className="grid min-w-0 grid-cols-1 gap-1 py-3 sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)] sm:gap-3">
+                  <dt className="flex items-center gap-2 text-sm font-semibold"><Calendar size={16} aria-hidden="true" className="shrink-0" /> Member since</dt>
+                  <dd className="text-sm text-[var(--text-secondary)]">{userData?.createdAt ? new Date(userData.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—"}</dd>
+                </div>
+              </dl>
+            </section>
+
+            <section className="mt-5 rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-4 sm:p-6">
+              <h2 className="mb-2 text-lg font-bold">Manage account</h2>
+              <div className="divide-y divide-[var(--border-default)]">
+                {[{ href: "/bookings", label: "Trips", Icon: Calendar }, { href: "/wallet", label: "Wallet", Icon: Wallet }, { href: "/settings", label: "Settings", Icon: Settings }, { href: "/help/requests", label: "Help centre", Icon: LifeBuoy }].map(({ href, label, Icon }) => (
+                  <Link key={href} href={href} className="flex min-h-12 items-center gap-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]">
+                    <Icon size={20} aria-hidden="true" className="shrink-0 text-[var(--text-secondary)]" /><span className="flex-1 min-w-0 font-semibold">{label}</span><ChevronRight size={20} aria-hidden="true" className="shrink-0" />
+                  </Link>
+                ))}
               </div>
-            )}
+            </section>
+
+        <section aria-labelledby="profile-benefits-heading" className="mt-6 sm:mt-8 rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-4 sm:p-6">
+          <h2 id="profile-benefits-heading" className="mb-3 text-lg font-bold">Benefits and rewards</h2>
+          <div className="divide-y divide-[var(--border-default)]">
+            <Link href="/profile/student-verification" className="flex min-h-16 items-center gap-3 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]">
+              <GraduationCap size={23} aria-hidden="true" className="shrink-0 text-[var(--text-secondary)]" />
+              <div className="min-w-0 flex-1">
+                <h3 className="font-semibold">Student verification</h3>
+                <p className="mt-1 text-sm text-[var(--text-secondary)]">{studentStatusLabel(studentStatus, studentStatusUnavailable)}</p>
+              </div>
+              <ChevronRight size={20} aria-hidden="true" className="shrink-0" />
+            </Link>
+            <Link href="/referral" className="flex min-h-16 items-center gap-3 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]">
+              <Gift size={23} aria-hidden="true" className="shrink-0 text-[var(--text-secondary)]" />
+              <div className="min-w-0 flex-1">
+                <h3 className="font-semibold">Referrals and rewards</h3>
+                <p className="mt-1 text-sm text-[var(--text-secondary)]">Invite friends, claim a code and track your rewards.</p>
+              </div>
+              <ChevronRight size={20} aria-hidden="true" className="shrink-0" />
+            </Link>
           </div>
-        </motion.div>
-
-        {/* 🎁 PASSENGER REWARDS & REFERRALS (PHASE 6) */}
-        <motion.div
-          initial={{ opacity: 0, y: 15 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.06 }}
-          className="mt-6 sm:mt-8"
-        >
-          <ReferralShareCard />
-        </motion.div>
+        </section>
 
         {/* 🛡️ WOMEN'S SAFETY & PREFERENCE HUB */}
         <motion.div
@@ -761,12 +391,12 @@ export default function ProfilePage() {
         >
           <div className="p-4 sm:p-8 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#b3c8ca]/60 dark:border-[#4e697f]">
-              <div className="flex items-center gap-3">
+              <div className="flex items-start gap-3 min-w-0">
                 <div className="w-12 h-12 rounded-[10px] bg-emerald-50 dark:bg-[#263d54] text-[#213650] dark:text-[#91f2ce] flex items-center justify-center font-bold shrink-0">
                   <ShieldCheck size={24} />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-base sm:text-lg font-bold text-[var(--text-primary)] leading-tight">
                       Women&apos;s Safety Matching
                     </h3>
@@ -812,7 +442,7 @@ export default function ProfilePage() {
                   }`}
                 >
                   {updatingSafety ? (
-                    <Loader2 size={14} className="animate-spin" />
+                    <Loader2 size={14} className="motion-safe:animate-spin" />
                   ) : safetyProfile?.womenOnlyEligible ? (
                     "Opt Out"
                   ) : (
@@ -822,7 +452,7 @@ export default function ProfilePage() {
               </div>
 
               {safetyMessage && (
-                <p className="text-xs text-emerald-700 dark:text-emerald-400 font-medium">
+                <p role="status" className="text-sm text-[var(--text-secondary)] font-medium">
                   {safetyMessage}
                 </p>
               )}
@@ -839,7 +469,7 @@ export default function ProfilePage() {
         >
           <div className="p-4 sm:p-8 space-y-5 sm:space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 sm:pb-6 border-b border-[#b3c8ca]/60 dark:border-[#4e697f]">
-              <div className="flex items-center gap-3">
+              <div className="flex items-start gap-3 min-w-0">
                 <div className="w-12 h-12 rounded-[10px] bg-[var(--surface-subtle)] text-[#142238] dark:text-[#91f2ce] flex items-center justify-center font-bold shrink-0">
                   <Users size={22} />
                 </div>
@@ -868,9 +498,9 @@ export default function ProfilePage() {
             </div>
 
             {/* Central Shared Billing Toggle */}
-            <div className="flex items-center justify-between p-4 bg-white/70 dark:bg-[#263d54]/70 border border-[var(--border-default)] rounded-[10px]">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-[6px] bg-[var(--surface-raised)] border border-[var(--border-default)] text-[#142238] dark:text-[#91f2ce] flex items-center justify-center">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-white/70 dark:bg-[#263d54]/70 border border-[var(--border-default)] rounded-[10px]">
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <div className="w-8 h-8 shrink-0 rounded-[6px] bg-[var(--surface-raised)] border border-[var(--border-default)] text-[#142238] dark:text-[#91f2ce] flex items-center justify-center">
                   <ShieldCheck size={16} />
                 </div>
                 <div>
@@ -904,7 +534,7 @@ export default function ProfilePage() {
                       placeholder="Full Name *"
                       value={memberName}
                       onChange={e => setMemberName(e.target.value)}
-                      className="w-full bg-white dark:bg-[#142238] border border-[var(--border-default)] rounded-[8px] px-3.5 py-2.5 text-xs text-[var(--text-primary)] placeholder:text-[#4d6374]/60 dark:placeholder:text-[#b3cbd1]/40 outline-none focus:border-[#142238] dark:focus:border-[#365671]"
+                      className="w-full min-w-0 min-h-11 bg-white dark:bg-[#142238] border border-[var(--border-default)] rounded-[8px] px-3.5 py-2.5 text-xs text-[var(--text-primary)] placeholder:text-[#4d6374]/60 dark:placeholder:text-[#b3cbd1]/40 outline-none focus:border-[#142238] dark:focus:border-[#365671]"
                     />
                     </div>
                     <div className="min-w-0">
@@ -912,7 +542,7 @@ export default function ProfilePage() {
                     <select id="family-relationship"
                       value={memberRelation}
                       onChange={e => setMemberRelation(e.target.value)}
-                      className="w-full bg-white dark:bg-[#142238] border border-[var(--border-default)] rounded-[8px] px-3.5 py-2.5 text-xs text-[var(--text-primary)] outline-none focus:border-[#142238] dark:focus:border-[#365671] font-medium"
+                      className="w-full min-w-0 min-h-11 bg-white dark:bg-[#142238] border border-[var(--border-default)] rounded-[8px] px-3.5 py-2.5 text-xs text-[var(--text-primary)] outline-none focus:border-[#142238] dark:focus:border-[#365671] font-medium"
                     >
                       <option value="Spouse" className="dark:bg-[#142238]">Spouse</option>
                       <option value="Child" className="dark:bg-[#142238]">Child</option>
@@ -928,7 +558,7 @@ export default function ProfilePage() {
                       placeholder="Mobile Number (Optional)"
                       value={memberPhone}
                       onChange={e => setMemberPhone(normalizeIndianMobile(e.target.value))}
-                      className="w-full bg-white dark:bg-[#142238] border border-[var(--border-default)] rounded-[8px] px-3.5 py-2.5 text-xs text-[var(--text-primary)] placeholder:text-[#4d6374]/60 dark:placeholder:text-[#b3cbd1]/40 outline-none focus:border-[#142238] dark:focus:border-[#365671]"
+                      className="w-full min-w-0 min-h-11 bg-white dark:bg-[#142238] border border-[var(--border-default)] rounded-[8px] px-3.5 py-2.5 text-xs text-[var(--text-primary)] placeholder:text-[#4d6374]/60 dark:placeholder:text-[#b3cbd1]/40 outline-none focus:border-[#142238] dark:focus:border-[#365671]"
                     />
                     </div>
                     <div className="min-w-0">
@@ -938,11 +568,11 @@ export default function ProfilePage() {
                       placeholder="Email Address (Optional)"
                       value={memberEmail}
                       onChange={e => setMemberEmail(e.target.value)}
-                      className="w-full bg-white dark:bg-[#142238] border border-[var(--border-default)] rounded-[8px] px-3.5 py-2.5 text-xs text-[var(--text-primary)] placeholder:text-[#4d6374]/60 dark:placeholder:text-[#b3cbd1]/40 outline-none focus:border-[#142238] dark:focus:border-[#365671]"
+                      className="w-full min-w-0 min-h-11 bg-white dark:bg-[#142238] border border-[var(--border-default)] rounded-[8px] px-3.5 py-2.5 text-xs text-[var(--text-primary)] placeholder:text-[#4d6374]/60 dark:placeholder:text-[#b3cbd1]/40 outline-none focus:border-[#142238] dark:focus:border-[#365671]"
                     />
                     </div>
                   </div>
-                  <div className="flex justify-end gap-2 pt-1">
+                  <div className="flex flex-wrap justify-end gap-2 pt-1">
                     <button
                       type="button"
                       onClick={() => setShowAddMember(false)}
@@ -970,19 +600,19 @@ export default function ProfilePage() {
               {family?.members && family.members.length > 0 ? (
                 <div className="divide-y divide-[#b3c8ca]/60 dark:divide-[#4e697f] border border-[var(--border-default)] rounded-[10px] overflow-hidden bg-white/70 dark:bg-[#263d54]/70">
                   {family.members.map((m: any) => (
-                    <div key={m._id} className="p-4 flex items-center justify-between hover:bg-[#f3f8f6] dark:hover:bg-[#2a425a] transition">
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-full bg-[#142238] dark:bg-[#365671] text-white flex items-center justify-center font-bold text-xs">
+                    <div key={m._id} className="p-3 sm:p-4 flex items-start justify-between gap-2 hover:bg-[#f3f8f6] dark:hover:bg-[#2a425a] transition">
+                      <div className="flex items-start gap-3 min-w-0 flex-1">
+                        <div className="w-9 h-9 shrink-0 rounded-full bg-[#142238] dark:bg-[#365671] text-white flex items-center justify-center font-bold text-xs">
                           {m.name.charAt(0).toUpperCase()}
                         </div>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <p className="text-sm font-bold text-[var(--text-primary)]">{m.name}</p>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-bold break-words text-[var(--text-primary)]">{m.name}</p>
                             <span className="text-[9px] font-bold uppercase tracking-wider bg-[var(--surface-subtle)] text-[#142238] dark:text-[#91f2ce] border border-[var(--border-default)] px-2 py-0.5 rounded-[4px]">
                               {m.relation}
                             </span>
                           </div>
-                          <p className="text-[11px] text-[var(--text-secondary)]">
+                          <p className="text-sm break-all text-[var(--text-secondary)]">
                             {m.phone ? `Phone: ${m.phone}` : m.email || "Family Member"}
                           </p>
                         </div>
@@ -991,7 +621,7 @@ export default function ProfilePage() {
                         type="button"
                         aria-label={`Remove ${m.name || "family member"}`}
                         onClick={() => handleRemoveMember(m._id)}
-                        className="min-w-[44px] min-h-[44px] rounded-[6px] hover:bg-[#faebe8] dark:hover:bg-[#341814] text-[var(--text-secondary)] hover:text-[#a03226] dark:hover:text-[#ff9d89] flex items-center justify-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E34222]"
+                        className="shrink-0 min-w-[44px] min-h-[44px] rounded-[6px] hover:bg-[#faebe8] dark:hover:bg-[#341814] text-[var(--text-secondary)] hover:text-[#a03226] dark:hover:text-[#ff9d89] flex items-center justify-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E34222]"
                       >
                         <Trash2 size={15} />
                       </button>
@@ -1018,7 +648,7 @@ export default function ProfilePage() {
         >
           <div className="p-4 sm:p-8 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#b3c8ca]/60 dark:border-[#4e697f]">
-              <div className="flex items-center gap-3">
+              <div className="flex items-start gap-3 min-w-0">
                 <div className="w-12 h-12 rounded-[10px] bg-[var(--surface-raised)] border border-[var(--border-default)] text-[var(--text-primary)] flex items-center justify-center font-bold shrink-0">
                   <ShieldCheck size={22} />
                 </div>
@@ -1077,11 +707,11 @@ export default function ProfilePage() {
               type="button"
               onClick={handleSignOut}
               disabled={isSigningOut}
-              className="w-full sm:w-auto px-5 py-2.5 rounded-[8px] bg-red-600 hover:bg-red-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50 shadow-xs"
+              className="w-full sm:w-auto min-h-11 px-5 py-2.5 rounded-[8px] bg-red-600 hover:bg-red-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50 shadow-xs"
             >
               {isSigningOut ? (
                 <>
-                  <Loader2 size={15} className="animate-spin" />
+                  <Loader2 size={15} className="motion-safe:animate-spin" />
                   <span>Signing out...</span>
                 </>
               ) : (
@@ -1174,7 +804,7 @@ export default function ProfilePage() {
                       >
                         {deletingAccount ? (
                           <>
-                            <Loader2 size={15} className="animate-spin" />
+                            <Loader2 size={15} className="motion-safe:animate-spin" />
                             Erasing Identifiers...
                           </>
                         ) : (
@@ -1190,364 +820,10 @@ export default function ProfilePage() {
           </AccessibleDialog>
         )}
 
-        {/* 🎓 STUDENT VERIFICATION MODAL (3 STEPS) */}
-        {showStudentModal && (
-          <AccessibleDialog labelledBy="profile-student-title" onClose={() => setShowStudentModal(false)}
-            className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto rounded-[16px] border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-5 text-[var(--text-primary)] shadow-2xl backdrop:bg-black/70 sm:p-7">
-                {/* Header */}
-                <div className="flex items-center justify-between pb-4 border-b border-[#b3c8ca]/60 dark:border-[#4e697f] mb-4">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-[8px] bg-[var(--surface-subtle)] text-[#142238] dark:text-[#91f2ce] flex items-center justify-center font-bold">
-                      <GraduationCap size={20} />
-                    </div>
-                    <div>
-                      <h2 id="profile-student-title" data-dialog-heading tabIndex={-1} className="text-base font-bold text-[var(--text-primary)] leading-tight">
-                        {t("student.programTitle", "Jaatri Student Benefits")}
-                      </h2>
-                      <p role="status" className="text-[11px] text-[var(--text-secondary)] font-semibold">
-                        {studentStep === 1
-                          ? "Step 1 of 2: Select Institution & Method"
-                          : studentStep === 2
-                          ? "Step 2 of 2: Verification Details"
-                          : "Verification Successful"}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label="Close student verification dialog"
-                    onClick={() => setShowStudentModal(false)}
-                    className="min-w-[44px] min-h-[44px] rounded-[6px] bg-[var(--surface-raised)] text-[var(--text-primary)] border border-[var(--border-default)] hover:bg-[#e8f2ef] dark:hover:bg-[#2a425a] flex items-center justify-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#213650]"
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-
-                {studentError && (
-                  <div className="mb-4 p-3 rounded-[8px] bg-[#faebe8] dark:bg-[#341814] border border-[#E34222]/30 dark:border-[#E06A50]/40 text-[#a03226] dark:text-[#ff9d89] text-xs flex items-center gap-2">
-                    <AlertCircle size={15} className="shrink-0 text-[#a03226] dark:text-[#ff9d89]" />
-                    <span role="alert">{studentError}</span>
-                  </div>
-                )}
-
-                {/* STEP 1: Institution & Method */}
-                {studentStep === 1 && (
-                  <div className="space-y-4">
-                    <div>
-                      <label htmlFor="student-institution" className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1.5">
-                        {t("student.institution", "College / University Name")} *
-                      </label>
-                      <input id="student-institution"
-                        type="text"
-                        required
-                        value={institutionName}
-                        onChange={(e) => setInstitutionName(e.target.value)}
-                        placeholder="e.g. Gauhati University, IIT Guwahati, Cotton University"
-                        className="w-full px-4 py-3 rounded-[8px] border border-[var(--border-default)] bg-white dark:bg-[#142238] text-sm font-semibold text-[var(--text-primary)] placeholder:text-[#4d6374]/60 dark:placeholder:text-[#b3cbd1]/40 focus:border-[#142238] dark:focus:border-[#365671] outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-2">
-                        {t("student.method", "Verification Method")}
-                      </label>
-                      <div className="space-y-2">
-                        {[
-                          {
-                            id: "institutional_email",
-                            label: t("student.methodEmail", "College Email (.edu / .ac.in)"),
-                            desc: "Fastest verification via your accredited university email",
-                          },
-                          {
-                            id: "student_id",
-                            label: t("student.methodId", "Student ID Card"),
-                            desc: "Verify using student name, ID/Roll number & enrollment year",
-                          },
-                          {
-                            id: "enrollment_document",
-                            label: t("student.methodDoc", "Enrollment / Bonafide Document"),
-                            desc: "Admission letter, bonafide certificate or enrollment proof",
-                          },
-                        ].map((m) => (
-                          <label
-                            key={m.id}
-                            className={`flex items-start gap-3 p-3.5 rounded-[10px] border cursor-pointer transition ${
-                              verifyMethod === m.id
-                                ? "border-[#142238] dark:border-[#365671] bg-[#ddede8]/50 dark:bg-[#263d54]/50"
-                                : "border-[var(--border-default)] hover:bg-white dark:hover:bg-[#263d54]"
-                            }`}
-                          >
-                            <input
-                              type="radio"
-                              name="verifyMethod"
-                              checked={verifyMethod === m.id}
-                              onChange={() => setVerifyMethod(m.id as typeof verifyMethod)}
-                              className="mt-1 text-[#142238] focus:ring-[#142238]"
-                            />
-                            <div>
-                              <p className="text-xs font-bold text-[var(--text-primary)]">{m.label}</p>
-                              <p className="text-[11px] text-[var(--text-secondary)] leading-snug">{m.desc}</p>
-                            </div>
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={!institutionName.trim()}
-                      onClick={() => {
-                        setStudentError(null);
-                        setStudentStep(2);
-                      }}
-                      className="w-full bg-[#142238] hover:bg-[#101c2f] dark:bg-[#365671] dark:hover:bg-[#406780] disabled:opacity-40 text-white font-bold text-xs py-3.5 rounded-[8px] flex items-center justify-center gap-2 transition cursor-pointer"
-                    >
-                      {t("common.continue", "Continue")}
-                      <ChevronRight size={14} />
-                    </button>
-                  </div>
-                )}
-
-                {/* STEP 2: Input Details */}
-                {studentStep === 2 && (
-                  <form onSubmit={handleVerifyStudent} className="space-y-4">
-                    {verifyMethod === "institutional_email" ? (
-                      <div className="space-y-3">
-                        <div>
-                          <label htmlFor="student-email" className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1.5">
-                            Institutional Email Address *
-                          </label>
-                          <input id="student-email"
-                            type="email"
-                            required
-                            disabled={studentRequiresOtp}
-                            value={eduEmail}
-                            onChange={(e) => setEduEmail(e.target.value)}
-                            placeholder="e.g. yourname@university.edu or .ac.in"
-                            className="w-full px-4 py-3 rounded-[8px] border border-[var(--border-default)] bg-white dark:bg-[#142238] text-sm font-semibold text-[var(--text-primary)] placeholder:text-[#4d6374]/60 dark:placeholder:text-[#b3cbd1]/40 focus:border-[#142238] dark:focus:border-[#365671] outline-none disabled:opacity-60"
-                          />
-                          <p className="text-[10px] text-[var(--text-secondary)] mt-1">
-                            Must be an accredited institutional email (.edu, .ac.in, .edu.in, .ac.uk, etc.)
-                          </p>
-                        </div>
-
-                        {studentRequiresOtp && (
-                          <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-[10px] space-y-2">
-                            <label htmlFor="student-email-code" className="text-[11px] font-bold uppercase tracking-wider text-[#142238] dark:text-emerald-300 block">
-                              Enter 6-Digit Email Code *
-                            </label>
-                            <input id="student-email-code"
-                              type="text"
-                              inputMode="numeric"
-                              autoComplete="one-time-code"
-                              maxLength={6}
-                              placeholder="· · · · · ·"
-                              value={studentOtp}
-                              onChange={(e) => setStudentOtp(e.target.value.replace(/\D/g, ""))}
-                              className="w-full px-4 py-3 text-center text-xl tracking-[0.4em] font-mono font-bold rounded-[8px] border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-[#142238] text-[var(--text-primary)] outline-none"
-                              autoFocus
-                              required
-                            />
-                            <div className="flex items-center justify-between text-xs pt-1">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setStudentRequiresOtp(false);
-                                  setStudentOtp("");
-                                }}
-                                className="text-zinc-500 hover:underline cursor-pointer"
-                              >
-                                Edit Email
-                              </button>
-                              <button
-                                type="button"
-                                disabled={studentResendCooldown > 0}
-                                onClick={handleVerifyStudent}
-                                className="text-[#213650] dark:text-emerald-400 font-bold hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer"
-                              >
-                                {studentResendCooldown > 0 ? `Resend in ${studentResendCooldown}s` : "Resend Code"}
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    ) : verifyMethod === "student_id" ? (
-                      <div className="space-y-3">
-                        <div>
-                          <label htmlFor="student-name" className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1">
-                            {t("student.studentName", "Student Full Name")} *
-                          </label>
-                          <input id="student-name"
-                            type="text"
-                            required
-                            value={studentFullName}
-                            onChange={(e) => setStudentFullName(e.target.value)}
-                            placeholder="Full name as printed on ID"
-                            className="w-full px-4 py-2.5 rounded-[8px] border border-[var(--border-default)] bg-white dark:bg-[#142238] text-sm font-semibold text-[var(--text-primary)] placeholder:text-[#4d6374]/60 dark:placeholder:text-[#b3cbd1]/40 focus:border-[#142238] dark:focus:border-[#365671] outline-none"
-                          />
-                        </div>
-                        <div>
-                          <label htmlFor="student-id" className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1">
-                            {t("student.idNumber", "Student ID / Roll Number")} *
-                          </label>
-                          <input id="student-id"
-                            type="text"
-                            required
-                            value={studentIdNumber}
-                            onChange={(e) => setStudentIdNumber(e.target.value)}
-                            placeholder="e.g. 2024CS1092"
-                            className="w-full px-4 py-2.5 rounded-[8px] border border-[var(--border-default)] bg-white dark:bg-[#142238] text-sm font-semibold text-[var(--text-primary)] placeholder:text-[#4d6374]/60 dark:placeholder:text-[#b3cbd1]/40 focus:border-[#142238] dark:focus:border-[#365671] outline-none"
-                          />
-                        </div>
-                        <div>
-                          <label htmlFor="student-academic-year" className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1">
-                            {t("student.academicYear", "Current Academic Year")}
-                          </label>
-                          <input id="student-academic-year"
-                            type="text"
-                            value={academicYear}
-                            onChange={(e) => setAcademicYear(e.target.value)}
-                            className="w-full px-4 py-2.5 rounded-[8px] border border-[var(--border-default)] bg-white dark:bg-[#142238] text-sm font-semibold text-[var(--text-primary)] focus:border-[#142238] dark:focus:border-[#365671] outline-none"
-                          />
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-3">
-                        <div>
-                          <label htmlFor="student-name" className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1">
-                            {t("student.studentName", "Student Full Name")} *
-                          </label>
-                          <input id="student-name"
-                            type="text"
-                            required
-                            value={studentFullName}
-                            onChange={(e) => setStudentFullName(e.target.value)}
-                            placeholder="Full name as per official records"
-                            className="w-full px-4 py-2.5 rounded-[8px] border border-[var(--border-default)] bg-white dark:bg-[#142238] text-sm font-semibold text-[var(--text-primary)] placeholder:text-[#4d6374]/60 dark:placeholder:text-[#b3cbd1]/40 focus:border-[#142238] dark:focus:border-[#365671] outline-none"
-                          />
-                        </div>
-                        <div>
-                          <label htmlFor="enrollment-id" className="block text-xs font-bold">Student ID / Enrollment number *</label>
-                          <input id="enrollment-id" type="text" required value={studentIdNumber} onChange={e => setStudentIdNumber(e.target.value)} className="w-full min-h-11 rounded-lg border border-[var(--border-default)] px-3" />
-                          <label htmlFor="student-document-type" className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1">
-                            Document Type
-                          </label>
-                          <select id="student-document-type"
-                            value={documentType}
-                            onChange={(e) => setDocumentType(e.target.value)}
-                            className="w-full px-4 py-2.5 rounded-[8px] border border-[var(--border-default)] bg-white dark:bg-[#142238] text-sm font-semibold text-[var(--text-primary)] focus:border-[#142238] dark:focus:border-[#365671] outline-none"
-                          >
-                            <option value="Bonafide Certificate" className="dark:bg-[#142238]">Bonafide Certificate</option>
-                            <option value="Admission Letter" className="dark:bg-[#142238]">Admission / Enrollment Letter</option>
-                            <option value="Current Academic Status" className="dark:bg-[#142238]">Current Academic Status Letter</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label htmlFor="student-academic-year" className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1">
-                            Academic Year
-                          </label>
-                          <input id="student-academic-year"
-                            type="text"
-                            value={academicYear}
-                            onChange={(e) => setAcademicYear(e.target.value)}
-                            className="w-full px-4 py-2.5 rounded-[8px] border border-[var(--border-default)] bg-white dark:bg-[#142238] text-sm font-semibold text-[var(--text-primary)] focus:border-[#142238] dark:focus:border-[#365671] outline-none"
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {verifyMethod !== "institutional_email" && (
-                      <div className="space-y-2">
-                        <label htmlFor="student-evidence" className="block text-sm font-semibold">Private enrollment evidence *</label>
-                        <input id="student-evidence" type="file" accept="image/jpeg,image/png" required onChange={e => {setStudentEvidence(e.target.files?.[0] || null); setStudentEvidenceId(null);}}
-                          className="block w-full min-h-11 text-sm border border-[var(--border-default)] rounded-lg p-2" />
-                        <p className="text-xs text-[var(--text-secondary)]">JPEG or PNG up to 2 MB. Visible only to authorized verification staff; expires after 30 days for automatic deletion. Do not upload unrelated identity or bank documents.</p>
-                      </div>
-                    )}
-                    <div className="p-3 bg-white/70 dark:bg-[#263d54]/70 border border-[var(--border-default)] rounded-[8px] text-[10px] text-[var(--text-secondary)] leading-snug">
-                      🔒 <b>DPDP Act Privacy Notice:</b> Your academic data is collected to verify student discount eligibility. Authorized staff may confirm enrollment with the issuing institution. It is not used for advertising.
-                    </div>
-
-                    <div className="flex items-center gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => setStudentStep(1)}
-                        className="px-4 py-3 rounded-[8px] border border-[var(--border-default)] text-[var(--text-primary)] text-xs font-bold bg-[var(--surface-raised)] hover:bg-[#f3f8f6] dark:hover:bg-[#2a425a] transition cursor-pointer"
-                      >
-                        {t("common.back", "Back")}
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={submittingStudent}
-                        className="flex-1 bg-[#142238] hover:bg-[#101c2f] dark:bg-[#365671] dark:hover:bg-[#406780] disabled:opacity-50 text-white font-bold text-xs py-3 rounded-[8px] flex items-center justify-center gap-2 transition cursor-pointer"
-                      >
-                        {submittingStudent ? (
-                          <>
-                            <Loader2 size={15} className="animate-spin" />
-                            {studentRequiresOtp ? "Verifying..." : "Sending..."}
-                          </>
-                        ) : verifyMethod === "institutional_email" ? (
-                          studentRequiresOtp ? "Verify & Activate" : "Send Verification Code"
-                        ) : (
-                          "Submit for Review"
-                        )}
-                      </button>
-                    </div>
-                  </form>
-                )}
-
-                {/* STEP 3: SUCCESS STATE */}
-                {studentStep === 3 && (
-                  <div className="text-center py-4 space-y-4">
-                    <div className="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto shadow-inner">
-                      <CheckCircle2 size={36} />
-                    </div>
-
-                    <div>
-                      <h4 className="text-base font-bold text-[var(--text-primary)]">
-                        {verifiedResult?.status === "pending"
-                          ? "Application Submitted for Review ⏳"
-                          : t("student.verified", "Student Status VERIFIED ✓")}
-                      </h4>
-                      <p className="text-xs text-[var(--text-secondary)] mt-1">
-                        {verifiedResult?.status === "pending"
-                          ? "Our administrative team will review your student credentials within 24–48 hours."
-                          : "10% discount (up to ₹50 per eligible ride) is now active for 12 months!"}
-                      </p>
-                    </div>
-
-                    <div className="p-4 bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[12px] text-left space-y-1.5 text-xs text-[#142238] dark:text-[#91f2ce]">
-                      <div className="flex justify-between">
-                        <span className="text-[#142238]/80 dark:text-[#b3cbd1]">Institution:</span>
-                        <span className="font-bold">{institutionName}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-[#142238]/80 dark:text-[#b3cbd1]">Annual Validity:</span>
-                        <span className="font-bold">12 Months (365 Days)</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-[#142238]/80 dark:text-[#b3cbd1]">Max Discount:</span>
-                        <span className="font-bold">₹50 per ride</span>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowStudentModal(false);
-                        setStudentStep(1);
-                      }}
-                      className="w-full bg-[#142238] hover:bg-[#101c2f] dark:bg-[#365671] dark:hover:bg-[#406780] text-white text-xs font-bold py-3.5 rounded-[8px] transition cursor-pointer"
-                    >
-                      {t("common.done", "Done")}
-                    </button>
-                  </div>
-                )}
-          </AccessibleDialog>
-        )}
       </main>
 
       <Footer />
     </div>
+    </MotionConfig>
   );
 }

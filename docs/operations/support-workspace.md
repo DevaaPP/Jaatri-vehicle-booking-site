@@ -153,3 +153,31 @@ discussion. General topics without a trip use persistent retry IDs but are not
 silently consolidated forever. Guidance links to actual settings, trip history,
 wallet, policy and safety pages; no automated refund, payout, driver contact or
 emergency dispatch is claimed. Emergency 112/ride safety remains separate.
+
+## Staff operations workspace
+
+The support overview counts only loaded, authorized records (latest 100).
+Support staff see unassigned cases plus their own assigned active cases;
+historical resolved details remain outside their access. Admin oversight may
+see all statuses. The priority filter identifies safety-related issue topics,
+not a verified emergency or an SLA. Search, category, requester, ownership and
+sort filters operate within the loaded queue; no unrestricted booking search is
+introduced. Verification counts are bounded to the loaded 50 partner and 50
+student applications and distinguish available evidence from actual approval.
+
+Staff may inspect an authorized case's conversation, most recent 100 activity
+events and separately displayed, audited case-linked ride summary. The
+conversation refresh route never fetches ride data. Internal triage reasons
+(8–240 characters) for escalation, resolution or return-to-queue are appended
+atomically with status transitions, protected by the current case update
+version, and are **not** included in requester responses; staff actor IDs are
+replaced with relative labels in the staff projection. Sending a public
+explanation remains a separate chat action. Staff reply retries use a per-message
+client reference without changing assignment/role authorization. When a case
+leaves the staff member's scope, the conversation and ride preview are cleared.
+
+Automatic refresh retains the existing bounded, visible-only cadence. The
+evidence-specific verification gate remains unchanged; private evidence access
+requires explicit audited selection, institutional OTP cannot be bypassed, and
+missing trusted partner attestation blocks approval. No new admin financial or
+role permissions were added.
