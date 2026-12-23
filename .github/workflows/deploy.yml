@@ -42,6 +42,7 @@ jobs:
       - name: Run Behavioral Test Suite
         env:
           EMAIL_OTP_FIXTURE_MONGO: mongodb://127.0.0.1:27017/email_otp_fixture
+          PASSWORD_RESET_FIXTURE_MONGO: mongodb://127.0.0.1:27017/password_reset_fixture
           COUPON_FIXTURE_MONGO: mongodb://127.0.0.1:27017/coupon_fixture?replicaSet=jafare
           VENDOR_FARE_FIXTURE_MONGO: mongodb://127.0.0.1:27017/vendor_fare_fixture?replicaSet=jafare
           SUPPORT_FIXTURE_MONGO: mongodb://127.0.0.1:27017/support_fixture?replicaSet=jafare

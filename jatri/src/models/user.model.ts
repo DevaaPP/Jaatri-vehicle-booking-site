@@ -103,6 +103,16 @@ socketId:string | null
     acceptedAt?: Date;
     attempts: number;
   };
+  passwordReset?: {
+    challengeId: string;
+    hash: string;
+    requestedAt: Date;
+    expiresAt: Date;
+    acceptedAt?: Date;
+    attempts: number;
+  };
+  // Incremented atomically when passwords are reset. Legacy sessions are version 0.
+  sessionVersion?: number;
   isMobileVerified: boolean;
   firstRideCouponBooking?: Types.ObjectId;
   otp?: string;
@@ -392,6 +402,19 @@ const UserSchema = new Schema<IUser>(
       }, { _id: false }),
       select: false,
     },
+
+    passwordReset: {
+      type: new Schema({
+        challengeId: { type: String, required: true },
+        hash: { type: String, required: true },
+        requestedAt: { type: Date, required: true },
+        expiresAt: { type: Date, required: true },
+        acceptedAt: Date,
+        attempts: { type: Number, default: 0 },
+      }, { _id: false }),
+      select: false,
+    },
+    sessionVersion: { type: Number, default: 0 },
 
     otp: String,
     otpExpiresAt: Date,

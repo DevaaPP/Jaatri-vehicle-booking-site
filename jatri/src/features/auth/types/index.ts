@@ -3,7 +3,8 @@ export type AuthStep =
   | "phone_otp"
   | "email_login"
   | "email_signup"
-  | "email_otp";
+  | "email_otp"
+  | "password_reset";
 
 export interface PhoneLinkModalProps {
   open: boolean;
