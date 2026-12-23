@@ -36,14 +36,23 @@ export async function POST(req: NextRequest) {
     if (!passwordCheck.valid) {
       return NextResponse.json({ message: passwordCheck.message }, { status: 400 });
     }
-    // Never create an account for an OTP that cannot be dispatched.
-    if (!isMailConfigured() && process.env.NODE_ENV !== "development") return unavailable();
     const emailCheck = rateLimiter.check(`email:${email}:register`, 3, 15 * 60 * 1000);
     if (!emailCheck.allowed) {
       return NextResponse.json({ message: "Too many requests for this email. Please try again later." },
         { status: 429, headers: getRateLimitHeaders(3, emailCheck.remaining, emailCheck.resetMs) });
     }
     if (!await connectDb()) return unavailable();
+
+    // Normalize and check for an existing identity before hashing a password
+    // or reserving an OTP. The unique database index also guards concurrent creates.
+    const existing = await User.findOne({ email }).select("_id role isEmailVerified isMobileVerified mobileNumber emailAuthMethod");
+    if (existing && (existing.emailAuthMethod === "google" || existing.isEmailVerified || existing.isMobileVerified || existing.mobileNumber || existing.role !== "user")) {
+      return NextResponse.json({
+        message: "An account already exists for this email. Use your original sign-in method (Google or email/password). Do not create another account.",
+      }, { status: 409 });
+    }
+    // Never create an account for an OTP that cannot be dispatched.
+    if (!isMailConfigured() && process.env.NODE_ENV !== "development") return unavailable();
 
     const otp = generateSecureOtp(6);
     const [hash, passwordHash] = await Promise.all([hashOtpCode(otp), bcrypt.hash(password, 10)]);
@@ -53,14 +62,8 @@ export async function POST(req: NextRequest) {
       challengeId, hash, passwordHash, name, requestedAt: now,
       expiresAt: new Date(now.getTime() + 10 * 60 * 1000), attempts: 0,
     };
-    // A repeated signup cannot alter a verified account or an account linked to
-    // a phone/partner identity. Keep the new password inactive until verification.
-    const existing = await User.findOne({ email }).select("_id role isEmailVerified isMobileVerified mobileNumber emailAuthMethod");
     let userId;
     if (existing) {
-      if (existing.emailAuthMethod === "google" || existing.isEmailVerified || existing.isMobileVerified || existing.mobileNumber || existing.role !== "user") {
-        return NextResponse.json({ message: "Account already exists. Please sign in using your existing method." }, { status: 409 });
-      }
       const updated = await User.findOneAndUpdate({
         _id: existing._id, isEmailVerified: { $ne: true }, isMobileVerified: { $ne: true },
         role: "user", emailAuthMethod: { $ne: "google" }, mobileNumber: { $in: [null, ""] },
@@ -88,7 +91,7 @@ export async function POST(req: NextRequest) {
         userId = created._id;
       } catch (error) {
         if ((error as { code?: number })?.code === 11000) {
-          return NextResponse.json({ message: "A registration is already in progress. Please try again in a moment." }, { status: 409 });
+          return NextResponse.json({ message: "An account or registration already exists for this email. Use your original sign-in method or continue the existing registration." }, { status: 409 });
         }
         throw error;
       }

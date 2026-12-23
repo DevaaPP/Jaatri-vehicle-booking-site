@@ -1,6 +1,6 @@
 "use client";
 
-import { passwordPolicy, MIN_PASSWORD_LENGTH, MAX_PASSWORD_BYTES } from "@/lib/passwordPolicy";
+import { passwordPolicy } from "@/lib/passwordPolicy";
 import { scheduleSignInPhonePrompt, consumeSignInPhonePrompt } from "@/lib/phoneVerificationPrompt";
 import axios from "axios";
 import {
@@ -13,6 +13,7 @@ import {
   ArrowLeft,
   Loader2,
   CheckCircle2,
+  Circle,
   AlertCircle,
 } from "lucide-react";
 import Image from "next/image";
@@ -81,22 +82,7 @@ export default function AuthModal({ open, onClose }: Props) {
   const router = useRouter();
   const inputPrefix = useId();
   const otpInputRefs = useRef<(HTMLInputElement | null)[]>([]);
-
-  /* Detect OAuth redirect error if returned from Google */
-  useEffect(() => {
-    if (typeof window === "undefined" || !open) return;
-    const params = new URLSearchParams(window.location.search);
-    const authError = params.get("error");
-    if (authError) {
-      if (authError === "OAuthSignin" || authError === "OAuthCallback" || authError === "OAuthCreateAccount") {
-        setErrorMessage("Google sign-in was interrupted or not authorized. Please try again or use Phone/OTP.");
-      } else if (authError === "Configuration") {
-        setErrorMessage("Google Sign-In is not configured yet (missing GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET). Please use Phone/OTP or add keys in .env.local.");
-      } else if (authError === "AccessDenied") {
-        setErrorMessage("Sign-in was denied. If you registered with email and password, use that original sign-in method.");
-      }
-    }
-  }, [open]);
+  const authRedirectError = useRef<string | null>(null);
 
   useEffect(() => {
     setShowPassword(false);
@@ -111,14 +97,33 @@ export default function AuthModal({ open, onClose }: Props) {
     return () => clearInterval(timer);
   }, [resendCountdown]);
 
-  /* Reset state on modal close or open */
+  /* Reset state on open, preserving an OAuth error long enough to show it. */
   useEffect(() => {
-    if (open) {
-      setStep("phone");
-      setErrorMessage(null);
-      setDevOtpHint(null);
-      setPhoneOtp(["", "", "", "", "", ""]);
+    if (!open) {
+      authRedirectError.current = null;
+      return;
     }
+    const url = new URL(window.location.href);
+    const authError = url.searchParams.get("error") ?? authRedirectError.current;
+    authRedirectError.current = authError;
+    setStep(authError === "OriginalSignInMethod" ? "email_login" : "phone");
+    setErrorMessage(
+      authError === "OriginalSignInMethod"
+        ? "This email is already registered using email and password. Sign in with that method instead of creating another account."
+        : authError === "AccessDenied"
+          ? "Sign-in was denied. Use the original sign-in method you registered with: Google or email and password."
+          : authError === "Configuration"
+            ? "Google sign-in is temporarily unavailable. Please use your original sign-in method or try again later."
+            : authError
+              ? "Google sign-in could not be completed. Try again using your original sign-in method."
+              : null
+    );
+    if (url.searchParams.has("error")) {
+      url.searchParams.delete("error");
+      window.history.replaceState(window.history.state, "", url.toString());
+    }
+    setDevOtpHint(null);
+    setPhoneOtp(["", "", "", "", "", ""]);
   }, [open]);
 
   /* Handle Phone OTP Input */
@@ -293,7 +298,7 @@ export default function AuthModal({ open, onClose }: Props) {
       });
 
       if (res?.error) {
-        setErrorMessage("Sign-in failed. Check your details or use the method you registered with (Google or email/password).");
+        setErrorMessage("Sign-in failed. If you registered with Google, use Continue with Google. Otherwise use your existing email and password. Do not create another account.");
         return;
       }
 
@@ -310,7 +315,7 @@ export default function AuthModal({ open, onClose }: Props) {
         window.location.reload();
       }
     } catch (err) {
-      setErrorMessage("Login failed. Please check credentials.");
+      setErrorMessage("Sign-in failed. Check your details and use the method you originally registered with (Google or email/password).");
     }
   };
 
@@ -798,16 +803,14 @@ export default function AuthModal({ open, onClose }: Props) {
                   </button>
                 </div>
                 <div id={`${inputPrefix}-password-requirements`} className={styles.passwordRequirements}>
-                  <p>Use a unique passphrase. Spaces, letters, numbers and symbols are allowed.</p>
+                  <p>Choose a unique password:</p>
                   <ul>
-                    <li data-met={passwordCheck.longEnough}>
-                      {passwordCheck.longEnough && <CheckCircle2 size={15} aria-hidden="true" />}
-                      At least {MIN_PASSWORD_LENGTH} characters {passwordCheck.longEnough ? "— met" : ""}
-                    </li>
-                    <li data-met={password.length > 0 && passwordCheck.withinLimit}>
-                      {password.length > 0 && passwordCheck.withinLimit && <CheckCircle2 size={15} aria-hidden="true" />}
-                      Up to {MAX_PASSWORD_BYTES} bytes (some characters use multiple bytes)
-                    </li>
+                    {passwordCheck.requirements.map(({ label, met }) => (
+                      <li key={label} data-met={met}>
+                        {met ? <CheckCircle2 size={15} aria-hidden="true" /> : <Circle size={15} aria-hidden="true" />}
+                        {label}{met ? " — met" : ""}
+                      </li>
+                    ))}
                   </ul>
                   <p role="status">{password && passwordCheck.message ? passwordCheck.message : passwordCheck.valid ? "Password meets the requirements." : ""}</p>
                 </div>
