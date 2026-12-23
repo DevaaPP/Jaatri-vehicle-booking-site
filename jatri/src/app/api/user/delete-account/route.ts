@@ -142,6 +142,7 @@ export async function POST(req: NextRequest) {
     user.mobileNumber = undefined as any;
     user.password = undefined as any;
     user.isEmailVerified = false;
+    user.emailRegistration = undefined;
     user.isMobileVerified = false;
     user.otp = undefined;
     user.otpExpiresAt = undefined;

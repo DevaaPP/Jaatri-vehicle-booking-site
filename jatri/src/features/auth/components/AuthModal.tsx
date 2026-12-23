@@ -66,6 +66,10 @@ export default function AuthModal({ open, onClose }: Props) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [emailOtp, setEmailOtp] = useState(["", "", "", "", "", ""]);
+  const [emailChallengeId, setEmailChallengeId] = useState("");
+  const [sendingEmailOtp, setSendingEmailOtp] = useState(false);
+  const [verifyingEmailOtp, setVerifyingEmailOtp] = useState(false);
+  const emailRequestInFlight = useRef(false);
 
   // Status & error banners
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -283,7 +287,7 @@ export default function AuthModal({ open, onClose }: Props) {
       });
 
       if (res?.error) {
-        setErrorMessage("Invalid email or password");
+        setErrorMessage("Invalid email or password. If you have not verified your email, complete sign-up first.");
         return;
       }
 
@@ -306,6 +310,10 @@ export default function AuthModal({ open, onClose }: Props) {
 
   /* 📝 5. EMAIL SIGNUP */
   const handleEmailSignUp = async () => {
+    if (emailRequestInFlight.current) return;
+    emailRequestInFlight.current = true;
+    setSendingEmailOtp(true);
+    setDevOtpHint(null);
     try {
       setErrorMessage(null);
       const res = await axios.post("/api/auth/register", {
@@ -313,18 +321,24 @@ export default function AuthModal({ open, onClose }: Props) {
         email,
         password,
       });
-      if (res.data?.devOtp) {
-        setDevOtpHint(res.data.devOtp);
-      }
+      setDevOtpHint(res.data?.devOtp || null);
+      setEmailChallengeId(res.data.challengeId);
+      setEmailOtp(["", "", "", "", "", ""]);
       setResendCountdown(30);
       setStep("email_otp");
     } catch (err: any) {
-      setErrorMessage(err.response?.data?.message || "Sign up failed");
+      setErrorMessage(err.response?.data?.message || "Couldn't send the code. Please try again.");
+    } finally {
+      emailRequestInFlight.current = false;
+      setSendingEmailOtp(false);
     }
   };
 
   /* 🔢 6. VERIFY EMAIL OTP */
   const handleVerifyEmailOtp = async () => {
+    if (emailRequestInFlight.current) return;
+    emailRequestInFlight.current = true;
+    setVerifyingEmailOtp(true);
     try {
       setErrorMessage(null);
       const code = emailOtp.join("");
@@ -336,6 +350,7 @@ export default function AuthModal({ open, onClose }: Props) {
       await axios.post("/api/auth/verify-otp", {
         email,
         otp: code,
+        challengeId: emailChallengeId,
       });
 
       // Automatically sign in if password is present
@@ -364,7 +379,10 @@ export default function AuthModal({ open, onClose }: Props) {
 
       setStep("email_login");
     } catch (err: any) {
-      setErrorMessage(err.response?.data?.message || "Invalid OTP code");
+      setErrorMessage(err.response?.data?.message || "Couldn't verify the code. Please try again.");
+    } finally {
+      emailRequestInFlight.current = false;
+      setVerifyingEmailOtp(false);
     }
   };
 
@@ -760,9 +778,11 @@ export default function AuthModal({ open, onClose }: Props) {
 
               <button
                 type="submit"
+                disabled={sendingEmailOtp}
+                aria-busy={sendingEmailOtp}
                 className={`w-full ${styles.primary}`}
               >
-                Send Verification Code
+                {sendingEmailOtp ? "Sending code…" : "Send Verification Code"}
               </button>
             </form>
           </div>
@@ -814,7 +834,13 @@ export default function AuthModal({ open, onClose }: Props) {
               </div>
             )}
 
-            <div className={styles.otpGrid}>
+            <div className={styles.otpGrid} onPaste={(e) => {
+              const digits = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
+              if (!digits) return;
+              e.preventDefault();
+              setEmailOtp(Array.from({ length: 6 }, (_, index) => digits[index] || ""));
+              document.getElementById(`${inputPrefix}-email-otp-${Math.min(digits.length, 5)}`)?.focus();
+            }}>
               {emailOtp.map((digit, i) => (
                 <input
                   key={i}
@@ -845,10 +871,11 @@ export default function AuthModal({ open, onClose }: Props) {
             <button
               type="button"
               onClick={handleVerifyEmailOtp}
-              disabled={emailOtp.join("").length !== 6}
+              disabled={emailOtp.join("").length !== 6 || sendingEmailOtp || verifyingEmailOtp}
+              aria-busy={verifyingEmailOtp}
               className={`w-full ${styles.primary}`}
             >
-              Verify & Complete Signup
+              {verifyingEmailOtp ? "Verifying…" : "Verify & Complete Signup"}
             </button>
 
             <div className="text-center pt-2">
@@ -860,10 +887,12 @@ export default function AuthModal({ open, onClose }: Props) {
                 <button
                   type="button"
                   onClick={handleEmailSignUp}
+                  disabled={sendingEmailOtp || verifyingEmailOtp}
+                  aria-busy={sendingEmailOtp}
                   className={styles.linkAction}
                 >
                   <Mail size={13} />
-                  <span>Resend Email OTP</span>
+                  <span>{sendingEmailOtp ? "Sending code…" : "Resend Email OTP"}</span>
                 </button>
               )}
             </div>

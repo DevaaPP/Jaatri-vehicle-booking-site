@@ -1,150 +1,118 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import mongoose from "mongoose";
+import { randomUUID } from "node:crypto";
 import User from "@/models/user.model";
 import connectDb from "@/lib/db";
-import { sendMail } from "@/lib/mailer";
+import { isMailConfigured, sendMail } from "@/lib/mailer";
+import { emailRegistrationTemplate } from "@/lib/emailRegistrationTemplate";
 import { generateSecureOtp, hashOtpCode } from "@/lib/cryptoOtp";
 import { rateLimiter, getClientIp, getRateLimitHeaders } from "@/lib/rateLimit";
 
-/* ---------------- POST: REGISTER ---------------- */
+const unavailable = () => NextResponse.json(
+  { message: "We couldn't send a verification code. Please try again later." }, { status: 503 }
+);
 
 export async function POST(req: NextRequest) {
   try {
     const clientIp = getClientIp(req);
-
-    // IP-level rate limiting: 5 registrations per 15 minutes
     const ipCheck = rateLimiter.check(`ip:${clientIp}:register`, 5, 15 * 60 * 1000);
     if (!ipCheck.allowed) {
-      return NextResponse.json(
-        { message: "Too many registration attempts. Please try again later." },
-        {
-          status: 429,
-          headers: getRateLimitHeaders(5, ipCheck.remaining, ipCheck.resetMs),
-        }
-      );
+      return NextResponse.json({ message: "Too many registration attempts. Please try again later." },
+        { status: 429, headers: getRateLimitHeaders(5, ipCheck.remaining, ipCheck.resetMs) });
     }
 
-    await connectDb();
-
-    const body = await req.json();
-    const { name, email, password } = body;
-
-    /* ---------- VALIDATION ---------- */
-
-    if (!name || !email || !password) {
-      return NextResponse.json(
-        { message: "All fields are required" },
-        { status: 400 }
-      );
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body.name !== "string" || typeof body.email !== "string" || typeof body.password !== "string") {
+      return NextResponse.json({ message: "Name, email and password are required." }, { status: 400 });
     }
-
-    // Email-level rate limiting: 3 attempts per 15 minutes
-    const emailCheck = rateLimiter.check(`email:${email.toLowerCase().trim()}:register`, 3, 15 * 60 * 1000);
+    const name = body.name.trim();
+    const email = body.email.trim().toLowerCase();
+    const password = body.password;
+    if (!name || name.length > 100 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+        password.length < 6 || Buffer.byteLength(password, "utf8") > 72) {
+      return NextResponse.json({ message: "Enter a valid name, email and password (6 characters minimum, up to 72 bytes)." }, { status: 400 });
+    }
+    // Never create an account for an OTP that cannot be dispatched.
+    if (!isMailConfigured() && process.env.NODE_ENV !== "development") return unavailable();
+    const emailCheck = rateLimiter.check(`email:${email}:register`, 3, 15 * 60 * 1000);
     if (!emailCheck.allowed) {
-      return NextResponse.json(
-        { message: "Too many attempts for this email address. Please try again later." },
-        {
-          status: 429,
-          headers: getRateLimitHeaders(3, emailCheck.remaining, emailCheck.resetMs),
-        }
-      );
+      return NextResponse.json({ message: "Too many requests for this email. Please try again later." },
+        { status: 429, headers: getRateLimitHeaders(3, emailCheck.remaining, emailCheck.resetMs) });
     }
-
-    if (password.length < 6) {
-      return NextResponse.json(
-        { message: "Password must be at least 6 characters" },
-        { status: 400 }
-      );
-    }
-
-    /* ---------- CHECK EXISTING USER ---------- */
-
-    const existingUser = await User.findOne({ email });
-
-    if (existingUser && existingUser.isEmailVerified) {
-      return NextResponse.json(
-        { message: "User already exists. Please login." },
-        { status: 409 }
-      );
-    }
-
-    /* ---------- HASH PASSWORD ---------- */
-
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    /* ---------- GENERATE OTP (CSPRNG) ---------- */
+    if (!await connectDb()) return unavailable();
 
     const otp = generateSecureOtp(6);
-    const hashedOtp = await hashOtpCode(otp);
-    const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
-
-    /* ---------- CREATE / UPDATE USER ---------- */
-
-    if (existingUser && !existingUser.isEmailVerified) {
-      // Update OTP for unverified user
-      existingUser.name = name;
-      existingUser.password = hashedPassword;
-      existingUser.otp = hashedOtp;
-      existingUser.otpExpiresAt = otpExpiresAt;
-      existingUser.otpFailedAttempts = 0;
-      existingUser.otpLockedUntil = null;
-
-      await existingUser.save();
+    const [hash, passwordHash] = await Promise.all([hashOtpCode(otp), bcrypt.hash(password, 10)]);
+    const now = new Date();
+    const challengeId = randomUUID();
+    const challenge = {
+      challengeId, hash, passwordHash, name, requestedAt: now,
+      expiresAt: new Date(now.getTime() + 10 * 60 * 1000), attempts: 0,
+    };
+    // A repeated signup cannot alter a verified account or an account linked to
+    // a phone/partner identity. Keep the new password inactive until verification.
+    const existing = await User.findOne({ email }).select("_id role isEmailVerified isMobileVerified mobileNumber");
+    let userId;
+    if (existing) {
+      if (existing.isEmailVerified || existing.isMobileVerified || existing.mobileNumber || existing.role !== "user") {
+        return NextResponse.json({ message: "Account already exists. Please sign in using your existing method." }, { status: 409 });
+      }
+      const updated = await User.findOneAndUpdate({
+        _id: existing._id, isEmailVerified: { $ne: true }, isMobileVerified: { $ne: true },
+        role: "user", mobileNumber: { $in: [null, ""] },
+        $and: [
+          { $or: [
+            { emailRegistration: { $exists: false } },
+            { "emailRegistration.requestedAt": { $lte: new Date(now.getTime() - 30_000) } },
+          ] },
+          { $or: [
+            { "emailRegistration.attempts": { $lt: 5 } },
+            { "emailRegistration.attempts": { $exists: false } },
+            { "emailRegistration.expiresAt": { $lte: now } },
+          ] },
+        ],
+      }, { $set: { emailRegistration: challenge } }, { returnDocument: "after" }).select("_id");
+      if (!updated) {
+        return NextResponse.json({ message: "Please wait before requesting another verification code." }, { status: 429 });
+      }
+      userId = updated._id;
     } else {
-      await User.create({
-        name,
-        email,
-        password: hashedPassword,
-        role: "user",
-        isEmailVerified: false,
-        otp: hashedOtp,
-        otpExpiresAt,
-        otpFailedAttempts: 0,
-        otpLockedUntil: null,
-      });
+      try {
+        const created = await User.create({
+          name, email, role: "user", isEmailVerified: false, emailRegistration: challenge,
+        });
+        userId = created._id;
+      } catch (error) {
+        if ((error as { code?: number })?.code === 11000) {
+          return NextResponse.json({ message: "A registration is already in progress. Please try again in a moment." }, { status: 409 });
+        }
+        throw error;
+      }
     }
 
-    /* ---------- SEND OTP  ---------- */
-
-    let mailResult;
-    try {
-      mailResult = await sendMail(
-        email,
-        "Your OTP for Email Verification - RideNow",
-        `
-          <div style="font-family: Arial; padding: 20px;">
-          <h2>Verify your email - RideNow</h2>
-          <p>Your OTP code is:</p>
-          <h1 style="letter-spacing: 3px;">${otp}</h1>
-          <p>This code expires in 10 minutes.</p>
-          <hr />
-          <p>If you didn’t request this, ignore this email.</p>
-         </div>
-        `
-      );
-    } catch (mailErr) {
-      console.warn("Mail dispatch error in register route:", mailErr);
+    const currentChallenge = { _id: userId, isEmailVerified: { $ne: true }, "emailRegistration.hash": hash };
+    const template = emailRegistrationTemplate(otp);
+    const mailResult = await sendMail(email, template.subject, template.html, template.text)
+      .catch(() => ({ success: false, isSimulated: false, messageId: undefined }));
+    const devSimulation = process.env.NODE_ENV === "development" && mailResult.isSimulated === true;
+    if (!mailResult.success || (!devSimulation && (!mailResult.messageId || mailResult.isSimulated))) {
+      await User.updateOne(currentChallenge, { $unset: { emailRegistration: 1 } });
+      return unavailable();
     }
-
-    const shouldReturnDevOtp =
-      process.env.NODE_ENV === "development" &&
-      (mailResult?.isSimulated || !mailResult?.success);
-
-    return NextResponse.json(
-      {
-        success: true,
-        message: "OTP sent to email. Please verify.",
-        devOtp: shouldReturnDevOtp ? otp : undefined,
-      },
-      { status: 201 }
-    );
-  } catch (error: any) {
-    console.error("REGISTER ERROR:", error);
-
-    return NextResponse.json(
-      { message: "Internal server error" },
-      { status: 500 }
-    );
+    // Only an accepted current challenge may be verified.
+    const accepted = await User.updateOne(currentChallenge,
+      { $set: { "emailRegistration.acceptedAt": new Date() } });
+    if (accepted.matchedCount !== 1) {
+      return NextResponse.json({ message: "This request was superseded. Request a new code." }, { status: 409 });
+    }
+    return NextResponse.json({
+      success: true,
+      challengeId,
+      message: "Verification code requested. Check your email.",
+      ...(devSimulation ? { devOtp: otp } : {}),
+    }, { status: 201 });
+  } catch {
+    console.error("Email registration failed.");
+    return NextResponse.json({ message: "Registration is temporarily unavailable. Please try again." }, { status: 500 });
   }
 }

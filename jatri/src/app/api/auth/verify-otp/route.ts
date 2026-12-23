@@ -1,162 +1,77 @@
 import { NextRequest, NextResponse } from "next/server";
-import mongoose from "mongoose";
 import User from "@/models/user.model";
 import connectDb from "@/lib/db";
 import { verifyOtpCode } from "@/lib/cryptoOtp";
 import { rateLimiter, getClientIp, getRateLimitHeaders } from "@/lib/rateLimit";
 
-/* ---------------- POST: VERIFY OTP ---------------- */
-
 export async function POST(req: NextRequest) {
   try {
     const clientIp = getClientIp(req);
-
-    // IP rate check
     const ipCheck = rateLimiter.check(`ip:${clientIp}:verify-email-otp`, 10, 5 * 60 * 1000);
     if (!ipCheck.allowed) {
-      return NextResponse.json(
-        { message: "Too many attempts from this device. Please wait." },
-        {
-          status: 429,
-          headers: getRateLimitHeaders(10, ipCheck.remaining, ipCheck.resetMs),
-        }
-      );
+      return NextResponse.json({ message: "Too many attempts. Please wait." },
+        { status: 429, headers: getRateLimitHeaders(10, ipCheck.remaining, ipCheck.resetMs) });
     }
 
-    await connectDb();
-
-    const body = await req.json();
-    const { email, otp } = body;
-
-    /* ---------- VALIDATION ---------- */
-
-    if (!email || !otp) {
-      return NextResponse.json(
-        { message: "Email and OTP are required" },
-        { status: 400 }
-      );
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body.email !== "string" || typeof body.otp !== "string" ||
+        !/^\d{6}$/.test(body.otp.trim()) || body.email.length > 254 ||
+        typeof body.challengeId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.challengeId)) {
+      return NextResponse.json({ message: "Enter your email and six-digit verification code." }, { status: 400 });
     }
-
-    const cleanEmail = email.toLowerCase().trim();
-    const emailLimitKey = `email:${cleanEmail}:verify-otp`;
+    const email = body.email.trim().toLowerCase();
+    const code = body.otp.trim();
+    const emailLimitKey = `email:${email}:verify-email-otp`;
     const emailCheck = rateLimiter.check(emailLimitKey, 5, 5 * 60 * 1000);
-
     if (!emailCheck.allowed) {
-      rateLimiter.lockout(emailLimitKey, 15 * 60 * 1000);
-      return NextResponse.json(
-        { message: "Too many failed attempts. Verification locked for 15 minutes." },
-        {
-          status: 429,
-          headers: getRateLimitHeaders(5, 0, emailCheck.resetMs || 15 * 60 * 1000),
-        }
-      );
+      return NextResponse.json({ message: "Too many attempts. Please wait before trying again." }, { status: 429 });
     }
-
-    /* ---------- FIND USER ---------- */
-
-    const user = await User.findOne({ email: cleanEmail });
-
-    if (!user) {
-      return NextResponse.json(
-        { message: "User not found" },
-        { status: 404 }
-      );
+    if (!await connectDb()) {
+      return NextResponse.json({ message: "Verification is temporarily unavailable." }, { status: 503 });
     }
-
-    /* ---------- CHECK DB LOCKOUT ---------- */
-
-    if (user.otpLockedUntil && new Date() < user.otpLockedUntil) {
-      const minutesLeft = Math.ceil((user.otpLockedUntil.getTime() - Date.now()) / (60 * 1000));
-      return NextResponse.json(
-        { message: `Account locked due to multiple failed OTP attempts. Please wait ${minutesLeft} minute(s).` },
-        { status: 429 }
-      );
+    // Reserve an attempt before comparing the hash. The database enforces the
+    // maximum across concurrent requests and Vercel instances.
+    const now = new Date();
+    const user = await User.findOneAndUpdate({
+      email, role: "user", isEmailVerified: { $ne: true },
+      isMobileVerified: { $ne: true }, mobileNumber: { $in: [null, ""] },
+      "emailRegistration.challengeId": body.challengeId,
+      "emailRegistration.acceptedAt": { $type: "date" },
+      "emailRegistration.expiresAt": { $gt: now },
+      "emailRegistration.attempts": { $lt: 5 },
+    }, { $inc: { "emailRegistration.attempts": 1 } }, { returnDocument: "after" }).select("+emailRegistration");
+    const challenge = user?.emailRegistration;
+    if (!user || !challenge) {
+      return NextResponse.json({ message: "No active verification code. Request a new code when available." }, { status: 410 });
     }
-
-    /* ---------- ALREADY VERIFIED ---------- */
-
-    if (user.isEmailVerified) {
-      return NextResponse.json(
-        { message: "Email already verified. Please login." },
-        { status: 400 }
-      );
+    if (!/^\$2[aby]\$\d{2}\$/.test(challenge.hash) || !await verifyOtpCode(code, challenge.hash)) {
+      return NextResponse.json({
+        message: challenge.attempts >= 5
+          ? "Too many incorrect attempts. Wait for the code to expire before requesting another."
+          : "Incorrect verification code. Please try again.",
+      }, { status: 401 });
     }
-
-    /* ---------- OTP MATCH ---------- */
-
-    const isValidOtp = await verifyOtpCode(otp, user.otp);
-
-    if (!isValidOtp) {
-      const failedAttempts = (user.otpFailedAttempts || 0) + 1;
-      const willLock = failedAttempts >= 5;
-
-      await User.findByIdAndUpdate(user._id, {
-        $inc: { otpFailedAttempts: 1 },
-        ...(willLock ? { otpLockedUntil: new Date(Date.now() + 15 * 60 * 1000) } : {}),
-      });
-
-      if (willLock) {
-        rateLimiter.lockout(emailLimitKey, 15 * 60 * 1000);
-        return NextResponse.json(
-          { message: "Too many failed attempts. Verification locked for 15 minutes." },
-          { status: 429 }
-        );
-      }
-
-      const remainingAttempts = Math.max(0, 5 - failedAttempts);
-      return NextResponse.json(
-        {
-          message: remainingAttempts > 0
-            ? `Invalid OTP. ${remainingAttempts} attempt(s) remaining.`
-            : "Invalid OTP. Too many failed attempts. Account locked for 15 minutes.",
-        },
-        { status: 401 }
-      );
+    // Atomically consume exactly the challenge matched above. A newer signup,
+    // concurrent successful verification, or Google sign-in cannot be overwritten.
+    const updated = await User.findOneAndUpdate({
+      _id: user._id, role: "user", isEmailVerified: { $ne: true },
+      isMobileVerified: { $ne: true }, mobileNumber: { $in: [null, ""] },
+      "emailRegistration.hash": challenge.hash,
+      "emailRegistration.expiresAt": { $gt: new Date() },
+    }, {
+      $set: { isEmailVerified: true, password: challenge.passwordHash, name: challenge.name },
+      $unset: { emailRegistration: 1 },
+    }, { returnDocument: "after" }).select("_id name email role");
+    if (!updated) {
+      return NextResponse.json({ message: "Verification changed. Sign in or request a new code." }, { status: 409 });
     }
-
-    /* ---------- OTP EXPIRY ---------- */
-
-    if (!user.otpExpiresAt || user.otpExpiresAt < new Date()) {
-      return NextResponse.json(
-        { message: "OTP expired. Please request a new one." },
-        { status: 410 }
-      );
-    }
-
-    // Success - reset rate limits
     rateLimiter.reset(emailLimitKey);
-    rateLimiter.reset(`ip:${clientIp}:verify-email-otp`);
-
-    /* ---------- VERIFY USER ---------- */
-
-    user.isEmailVerified = true;
-    user.otp = undefined;
-    user.otpExpiresAt = undefined;
-    user.otpFailedAttempts = 0;
-    user.otpLockedUntil = null;
-
-    await user.save();
-
-    /* ---------- SUCCESS ---------- */
-
-    return NextResponse.json(
-      {
-        message: "Email verified successfully",
-        user: {
-          id: user._id,
-          name: user.name,
-          email: user.email,
-          role: user.role,
-        },
-      },
-      { status: 200 }
-    );
-  } catch (error) {
-    console.error("VERIFY OTP ERROR:", error);
-
-    return NextResponse.json(
-      { message: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({
+      message: "Email verified successfully",
+      user: { id: updated._id, name: updated.name, email: updated.email, role: updated.role },
+    });
+  } catch {
+    console.error("Email verification failed.");
+    return NextResponse.json({ message: "Verification is temporarily unavailable. Please try again." }, { status: 500 });
   }
 }

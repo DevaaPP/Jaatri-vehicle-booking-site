@@ -7,70 +7,47 @@ export interface MailResult {
   isSimulated?: boolean;
 }
 
+export function isMailConfigured(): boolean {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const sender = process.env.RESEND_FROM_EMAIL?.trim();
+  return Boolean(apiKey && !apiKey.includes("your_") && !apiKey.startsWith("re_your") && sender);
+}
+
 export const sendMail = async (
   to: string,
   subject: string,
-  html: string
+  html: string,
+  text?: string
 ): Promise<MailResult> => {
-  const apiKey = process.env.RESEND_API_KEY;
-  const isDummyOrMissing =
-    !apiKey ||
-    apiKey.trim() === "" ||
-    apiKey.includes("your_") ||
-    apiKey.startsWith("re_your");
-
-  // Extract any 4 to 6 digit OTP code from subject/html for clear console logging
-  const otpMatch = html.match(/>(\d{4,6})</) || html.match(/\b(\d{4,6})\b/);
-  const otpCode = otpMatch ? otpMatch[1] : "N/A";
-
-  if (isDummyOrMissing) {
-    console.log("\n=======================================================");
-    console.log(`📧 [EMAIL NOTIFICATION - DEV/SIMULATED]`);
-    console.log(`To: ${to}`);
-    console.log(`Subject: ${subject}`);
-    if (otpCode !== "N/A") {
-      console.log(`🔐 OTP Code: ${otpCode}`);
+  if (!isMailConfigured()) {
+    // Local development can exercise the UI without sending real email.
+    // Never simulate delivery or log a verification code in production.
+    if (process.env.NODE_ENV === "development") {
+      return { success: true, isSimulated: true };
     }
-    console.log("=======================================================\n");
-
-    return {
-      success: true,
-      isSimulated: true,
-    };
+    console.warn("Email delivery is not configured.");
+    return { success: false, error: "Email delivery unavailable" };
   }
 
   try {
-    const resend = new Resend(apiKey);
-    // Use onboarding@resend.dev as reliable default if custom domain isn't verified
-    const sender = process.env.RESEND_FROM_EMAIL || "RideNow <onboarding@resend.dev>";
-
+    const resend = new Resend(process.env.RESEND_API_KEY!.trim());
     const response = await resend.emails.send({
-      from: sender,
+      from: process.env.RESEND_FROM_EMAIL!.trim(),
       to,
       subject,
       html,
+      ...(text ? { text } : {}),
     });
 
-    if ((response as any)?.error) {
-      console.warn("Resend API responded with error:", (response as any).error);
-      console.log(`🔐 [FALLBACK OTP LOG] To: ${to} | Code: ${otpCode}`);
-      return {
-        success: false,
-        error: (response as any).error?.message || "Failed to send email via Resend",
-      };
+    if (response.error || !response.data?.id) {
+      // Provider error payloads can contain recipient addresses or message data.
+      console.warn("Email provider did not accept the message.");
+      return { success: false, error: "Email delivery unavailable" };
     }
 
-    return {
-      success: true,
-      messageId: (response as any)?.data?.id,
-    };
-  } catch (error: any) {
-    console.warn("Resend Email Exception:", error?.message || error);
-    console.log(`🔐 [FALLBACK OTP LOG] To: ${to} | Code: ${otpCode}`);
-    return {
-      success: false,
-      error: error?.message || "Email dispatch failed",
-      isSimulated: true,
-    };
+    return { success: true, messageId: response.data.id };
+  } catch {
+    console.warn("Email provider request failed.");
+    return { success: false, error: "Email delivery unavailable" };
   }
 };

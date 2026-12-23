@@ -156,6 +156,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           throw new Error("Account was created using Google or Phone login. Please use that method.");
         }
 
+        if (!user.isEmailVerified) {
+          throw new Error("Email verification required. Complete registration first.");
+        }
+
         const isMatch = await bcrypt.compare(password, user.password);
         if (!isMatch) {
           throw new Error("Incorrect password");
@@ -180,11 +184,11 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   ],
   callbacks:{
     // token ke ander user ka data dalta hai
-    async signIn({user,account}) {
+    async signIn({user,account,profile}) {
       if(account?.provider=="google"){
         await connectDb()
         const email = user.email?.toLowerCase().trim();
-        if (!email) return false;
+        if (!email || profile?.email_verified !== true) return false;
         let dbUser = await User.findOne({ email });
         if(!dbUser){
           dbUser = await User.create({
@@ -195,16 +199,19 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             role: "user",
           });
         } else {
-          let hasUpdates = false;
+          // A Google-verified owner must not activate a legacy unverified
+          // password or pending registration chosen by someone else.
           if (!dbUser.isEmailVerified) {
-            dbUser.isEmailVerified = true;
-            hasUpdates = true;
+            await User.updateOne(
+              { _id: dbUser._id, isEmailVerified: { $ne: true } },
+              { $set: { isEmailVerified: true },
+                $unset: { password: 1, emailRegistration: 1 } }
+            );
+            dbUser = await User.findById(dbUser._id);
+            if (!dbUser) return false;
           }
           if (!dbUser.profilePicture && user.image) {
             dbUser.profilePicture = user.image;
-            hasUpdates = true;
-          }
-          if (hasUpdates) {
             await dbUser.save();
           }
         }
