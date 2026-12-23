@@ -1,13 +1,14 @@
 import { FlowSteps } from "@/shared/components/FlowSteps";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, CalendarDays, Car, ClipboardList, LayoutGrid, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Car, ClipboardList, LayoutGrid, Wallet, CircleHelp } from "lucide-react";
 
 const workspaceLinks = [
   { title: "Overview", href: "/partners/dashboard", icon: LayoutGrid, key: "overview" },
   { title: "Requests", href: "/partner/pending-requests", icon: ClipboardList, key: "requests" },
   { title: "Trips", href: "/partner/bookings", icon: CalendarDays, key: "trips" },
   { title: "Wallet", href: "/partner/wallet", icon: Wallet, key: "wallet" },
+  { title: "Support", href: "/help/requests", icon: CircleHelp, key: "support" },
 ] as const;
 
 export const partnerAction = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--action-bg)] px-4 text-sm font-semibold text-[var(--action-fg)] transition-colors hover:opacity-90 disabled:opacity-50";
@@ -21,7 +22,7 @@ export function PartnerWorkspaceNav({ current }: { current: typeof workspaceLink
           <span className="grid size-8 place-items-center rounded-lg bg-[var(--accent-mint)] text-[var(--midnight)]"><Car size={17} aria-hidden="true" /></span>
           Jaatri <span className="font-medium text-[var(--text-secondary)]">for drivers</span>
         </Link>
-        <div className="grid grid-cols-4 gap-2 sm:flex sm:gap-1">
+        <div className="grid grid-cols-5 gap-1 sm:flex sm:gap-1">
           {workspaceLinks.map(({ title, href, icon: Icon, key }) => (
             <Link
               aria-current={key === current ? "page" : undefined}
@@ -70,7 +71,7 @@ export function PartnerSetupFrame({ children }: { children: ReactNode }) {
             <span className="grid size-8 place-items-center rounded-lg bg-[var(--accent-mint)] text-[var(--midnight)]"><Car size={17} aria-hidden="true" /></span>
             Jaatri <span className="font-medium text-[var(--text-secondary)]">for drivers</span>
           </Link>
-          <Link href="/contact" className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:underline sm:text-sm">
+          <Link href="/help/requests" className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:underline sm:text-sm">
             Get help <ArrowRight size={14} aria-hidden="true" />
           </Link>
         </div>

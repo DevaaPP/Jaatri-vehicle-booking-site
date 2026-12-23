@@ -351,6 +351,17 @@ if (!trackingOnly) app.post("/emit", async (req, res) => {
     return res.status(400).json({ success: false, error: "Missing or invalid event name" });
   }
 
+  // Support hints are deliberately narrower than the generic internal event
+  // path: exactly one authenticated user room, a constant non-sensitive payload,
+  // and no opportunity to fan out into booking/public tracking rooms.
+  if (event === "support-requests-updated") {
+    if (typeof userId !== "string" || !/^[a-f0-9]{24}$/i.test(userId) || room || directBookingId || legacyBookingId || data?.bookingId || data?._id) {
+      return res.status(400).json({ success: false, error: "Support hints require one user recipient and no booking room" });
+    }
+    io.to(`user-${userId.toLowerCase()}`).emit(event, { changed: true });
+    return res.json({ success: true });
+  }
+
   try {
     const bookingId = canonicalBookingId(directBookingId || legacyBookingId || data?.bookingId || data?._id);
     const roomMatch = /^booking-([a-f\d]{24})$/i.exec(String(room ?? ""));

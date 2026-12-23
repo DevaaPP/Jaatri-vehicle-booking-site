@@ -238,9 +238,7 @@ export default function TripDetailsModal({
           
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm text-[var(--text-secondary)]">
             <span>Need help with this trip?</span>
-            {!isVendor && booking.status === "completed"
-              ? <TripIssueReport bookingId={booking._id} />
-              : <Link href="/contact" className="inline-flex min-h-11 items-center rounded-[8px] px-2 font-semibold underline underline-offset-4">Contact options</Link>}
+            <div className="flex flex-wrap gap-2"><Link href={`/help/requests?bookingId=${booking._id}`} className="inline-flex min-h-11 items-center rounded-[8px] px-2 font-semibold underline underline-offset-4">Get trip help</Link>{!isVendor && booking.status === "completed" && <TripIssueReport bookingId={booking._id} />}</div>
           </div>
 
           {/* 2. VECTOR ROUTE PREVIEW MAP */}

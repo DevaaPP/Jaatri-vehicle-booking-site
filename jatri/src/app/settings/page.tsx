@@ -279,6 +279,7 @@ export default function SettingsPage() {
           description="Manage how Jaatri looks, sends notifications, and uses your account preferences."
         />
 
+        {currentUser && ["user","vendor"].includes(currentUser.role ?? "") && <a href="/help/requests" className="mb-4 inline-flex min-h-11 items-center rounded-lg bg-[var(--surface-raised)] px-4 text-sm font-semibold hover:underline">Help centre</a>}
         {/* ── PROFILE HERO TILE (Matching Screenshot) ── */}
         <div className="mb-6">
           {currentUser ? (

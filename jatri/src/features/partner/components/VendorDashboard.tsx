@@ -481,6 +481,7 @@ export default function VendorDashboard({
   return (
     <section className="min-h-screen bg-[var(--background)] px-3 sm:px-6 pt-20 sm:pt-28 pb-16 font-sans transition-colors">
       <div className="max-w-7xl mx-auto space-y-6 sm:space-y-8">
+        <div className="flex justify-end"><Link href="/help/requests" className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold underline underline-offset-4">Help centre</Link></div>
 
         <div className="border-b border-[var(--border-default)] pb-5">
           <div className="flex items-center gap-2 mb-1.5">
@@ -1432,6 +1433,7 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
   return (
     <section className="min-h-screen bg-[var(--background)] px-3 sm:px-6 pt-20 sm:pt-28 pb-16 relative transition-colors">
       <div className="relative max-w-6xl mx-auto space-y-5 sm:space-y-7">
+        <div className="flex justify-end"><Link href="/help/requests" className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold underline underline-offset-4">Help centre</Link></div>
         
         {/* Header Block */}
         <div className="flex flex-col gap-4 border-b border-[var(--border-default)] pb-5 sm:pb-7 md:flex-row md:items-end md:justify-between">

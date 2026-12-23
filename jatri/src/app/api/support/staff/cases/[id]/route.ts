@@ -1,3 +1,4 @@
+import { notifySupportChanged } from "@/lib/supportHint";
 import SupportCase from "@/models/supportCase.model";
 import Booking from "@/models/booking.model";
 import { boundedText, validId, caseScope, conversation, ownBooking, rideSummary, isStaff } from "@/lib/supportPolicy";
@@ -45,6 +46,7 @@ export async function PATCH(req: Request, ctx: Context) {
     } else throw new SupportError(400, "Invalid action");
     const ticket = await SupportCase.findOneAndUpdate(filter, update, { returnDocument: 'after' }).lean();
     if (!ticket) throw new SupportError(409, "Request changed or is no longer available.");
+    await notifySupportChanged(String(ticket.requester));
     return response({ ticket: conversation(ticket) });
   });
 }

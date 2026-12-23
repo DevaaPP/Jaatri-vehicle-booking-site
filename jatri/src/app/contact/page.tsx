@@ -4,7 +4,7 @@ import styles from "@/shared/components/public/public-page.module.css";
 
 export default function ContactPage() {
   return (
-    <PublicPage>
+    <PublicPage contact>
       <PublicHeading
         label="Help / Guwahati"
         title="Talk to Jaatri."
@@ -16,9 +16,11 @@ export default function ContactPage() {
       <div className={styles.detailLayout}>
         <section className={styles.detailPanel} aria-labelledby="contact-compose">
           <h2 className={styles.sectionTitle} id="contact-compose">Help with a booking</h2>
-          <p className={styles.sectionNote}>Open your bookings, choose the trip, then select Report a trip issue. Keep the reference shown after submitting.</p>
-          <PublicLink href="/bookings">View my bookings</PublicLink>
-          <PublicLink href="/help/requests">Contact support</PublicLink>
+          <p className={styles.sectionNote}>For a specific trip, choose Get support from your bookings. For general questions, open the help centre. Choose the relevant issue and continue the private conversation there.</p>
+          <div className={styles.contactActions}>
+            <PublicLink href="/help/requests">Open help centre</PublicLink>
+            <PublicLink href="/bookings" muted>View my bookings</PublicLink>
+          </div>
         </section>
 
         <div>
