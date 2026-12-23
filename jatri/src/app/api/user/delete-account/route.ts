@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
     }
 
     const userId = session.user.id;
-    const user = await User.findById(userId);
+    const user = await User.findById(userId).select("+emailRegistration");
 
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
@@ -142,6 +142,8 @@ export async function POST(req: NextRequest) {
     user.mobileNumber = undefined as any;
     user.password = undefined as any;
     user.isEmailVerified = false;
+    user.emailRegistration = undefined;
+    user.emailAuthMethod = undefined;
     user.isMobileVerified = false;
     user.otp = undefined;
     user.otpExpiresAt = undefined;

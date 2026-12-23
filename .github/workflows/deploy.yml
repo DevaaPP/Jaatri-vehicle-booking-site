@@ -11,6 +11,16 @@ jobs:
   build-and-verify:
     name: Build & Verify Production App
     runs-on: ubuntu-latest
+    services:
+      email-otp-mongo:
+        image: mongo:7.0.24
+        ports:
+          - 27017/tcp
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' | grep 1"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
 
     steps:
       - name: Checkout Code
@@ -34,6 +44,8 @@ jobs:
           npm run typecheck
 
       - name: Run Behavioral Test Suite
+        env:
+          EMAIL_OTP_FIXTURE_MONGO: mongodb://127.0.0.1:${{ job.services.email-otp-mongo.ports[27017] }}/email_otp_fixture
         run: |
           cd jatri
           npm run test

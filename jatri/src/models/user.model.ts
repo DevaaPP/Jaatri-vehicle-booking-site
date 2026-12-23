@@ -90,6 +90,19 @@ socketId:string | null
   /* ===== COMMON ===== */
 
   isEmailVerified: boolean;
+  // Original verified email sign-in method. Phone verification is independent.
+  emailAuthMethod?: "password" | "google";
+  // Email registration challenges are independent of phone OTPs.
+  emailRegistration?: {
+    challengeId: string;
+    hash: string;
+    passwordHash: string;
+    name: string;
+    requestedAt: Date;
+    expiresAt: Date;
+    acceptedAt?: Date;
+    attempts: number;
+  };
   isMobileVerified: boolean;
   firstRideCouponBooking?: Types.ObjectId;
   otp?: string;
@@ -360,6 +373,22 @@ const UserSchema = new Schema<IUser>(
     isEmailVerified: {
       type: Boolean,
       default: false,
+    },
+
+    emailAuthMethod: { type: String, enum: ["password", "google"] },
+
+    emailRegistration: {
+      type: new Schema({
+        challengeId: { type: String, required: true },
+        hash: { type: String, required: true },
+        passwordHash: { type: String, required: true },
+        name: { type: String, required: true },
+        requestedAt: { type: Date, required: true },
+        expiresAt: { type: Date, required: true },
+        acceptedAt: Date,
+        attempts: { type: Number, default: 0 },
+      }, { _id: false }),
+      select: false,
     },
 
     otp: String,

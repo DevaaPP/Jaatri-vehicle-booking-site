@@ -163,15 +163,31 @@
 .inputWrap > input::placeholder { color: var(--text-secondary, #385167); opacity: 1; }
 
 .passwordToggle {
-  display: inline-grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .25rem;
+  min-width: 64px;
+  min-height: 44px;
+  padding-inline: .25rem;
   flex: none;
   border-radius: 6px;
   color: var(--auth-link);
+  font-size: .82rem;
+  font-weight: 680;
 }
 .passwordToggle:hover { background: var(--auth-wash); }
+.passwordRequirements {
+  color: var(--text-secondary, #385167);
+  font-size: .82rem;
+  line-height: 1.45;
+  margin-top: .45rem;
+}
+.passwordRequirements ul { list-style: none; padding: 0; margin: .3rem 0; }
+.passwordRequirements li { display: flex; align-items: center; gap: .25rem; }
+.passwordRequirements li[data-met="true"] { color: var(--auth-success); }
+.passwordRequirements li svg { flex: none; }
+.passwordRequirements p[role="status"]:empty { display: none; }
 
 .otpGrid {
   display: grid;

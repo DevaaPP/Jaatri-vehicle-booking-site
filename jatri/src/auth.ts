@@ -152,8 +152,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           throw new Error("User does not exist");
         }
 
-        if (!user.password) {
-          throw new Error("Account was created using Google or Phone login. Please use that method.");
+        if (user.emailAuthMethod === "google" || !user.password) {
+          throw new Error("Account uses another sign-in method. Please use your original method.");
+        }
+
+        if (!user.isEmailVerified) {
+          throw new Error("Email verification required. Complete registration first.");
         }
 
         const isMatch = await bcrypt.compare(password, user.password);
@@ -175,38 +179,63 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     Google({
       clientId: (process.env.GOOGLE_CLIENT_ID || process.env.AUTH_GOOGLE_ID || "").trim(),
       clientSecret: (process.env.GOOGLE_CLIENT_SECRET || process.env.AUTH_GOOGLE_SECRET || "").trim(),
-      allowDangerousEmailAccountLinking: true,
     })
   ],
   callbacks:{
     // token ke ander user ka data dalta hai
-    async signIn({user,account}) {
+    async signIn({user,account,profile}) {
       if(account?.provider=="google"){
         await connectDb()
         const email = user.email?.toLowerCase().trim();
-        if (!email) return false;
+        if (!email || profile?.email_verified !== true) return false;
         let dbUser = await User.findOne({ email });
-        if(!dbUser){
-          dbUser = await User.create({
-            name: user.name || "User",
-            email,
-            profilePicture: user.image || undefined,
-            isEmailVerified: true,
-            role: "user",
-          });
-        } else {
-          let hasUpdates = false;
-          if (!dbUser.isEmailVerified) {
-            dbUser.isEmailVerified = true;
-            hasUpdates = true;
+        if (!dbUser) {
+          try {
+            dbUser = await User.create({
+              name: user.name || "User",
+              email,
+              profilePicture: user.image || undefined,
+              isEmailVerified: true,
+              emailAuthMethod: "google",
+              role: "user",
+            });
+          } catch (error) {
+            // Concurrent registration must be checked against the same policy.
+            if ((error as { code?: number })?.code !== 11000) throw error;
+            dbUser = await User.findOne({ email });
+            if (!dbUser) return false;
           }
-          if (!dbUser.profilePicture && user.image) {
-            dbUser.profilePicture = user.image;
-            hasUpdates = true;
+        }
+        if (dbUser.emailAuthMethod === "password" ||
+            (dbUser.isEmailVerified && !dbUser.emailAuthMethod && dbUser.password)) {
+          // Do not link Google to a verified password account.
+          return false;
+        }
+        if (!dbUser.isEmailVerified) {
+          // Unverified signup is not proof of email ownership. A verified Google
+          // owner can claim it, but must not activate a pending/legacy password.
+          await User.updateOne(
+            { _id: dbUser._id, isEmailVerified: { $ne: true }, emailAuthMethod: { $ne: "password" } },
+            { $set: { isEmailVerified: true, emailAuthMethod: "google" },
+              $unset: { password: 1, emailRegistration: 1 } }
+          );
+          dbUser = await User.findById(dbUser._id);
+          if (!dbUser || dbUser.emailAuthMethod !== "google") return false;
+        } else if (!dbUser.emailAuthMethod) {
+          // Legacy verified email with no password is a Google-style identity.
+          // Backfill only if it still has no password; never overwrite races.
+          const claimed = await User.updateOne(
+            { _id: dbUser._id, isEmailVerified: true, emailAuthMethod: { $in: [null] }, password: { $in: [null, ""] } },
+            { $set: { emailAuthMethod: "google" } }
+          );
+          if (claimed.matchedCount !== 1) {
+            dbUser = await User.findById(dbUser._id);
+            if (!dbUser || dbUser.emailAuthMethod !== "google") return false;
           }
-          if (hasUpdates) {
-            await dbUser.save();
-          }
+        }
+        if (!dbUser.profilePicture && user.image) {
+          dbUser.profilePicture = user.image;
+          await dbUser.save();
         }
 
         user.id = dbUser._id.toString();
