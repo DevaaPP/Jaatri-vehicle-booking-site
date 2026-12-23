@@ -285,14 +285,14 @@
   width: min(100%, 32rem);
   min-width: 0;
   margin: 0 auto;
-  padding: max(2rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right))
-    max(2rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
+  padding: max(1.25rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+    max(1.25rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
 }
-.pageHeader { margin-bottom: 1.8rem; }
+.pageHeader { margin-bottom: 1.1rem; }
 .pageHeader .wordmark {
   display: inline-flex;
   min-height: 44px;
-  margin-bottom: 1rem;
+  margin-bottom: .45rem;
   font-size: 1rem;
   text-decoration: none;
 }
@@ -302,7 +302,7 @@
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  margin-top: 1rem;
+  margin-top: .5rem;
   color: var(--auth-link);
   font-size: .9rem;
   text-decoration: underline;
@@ -326,4 +326,30 @@
   .asideCopy p:first-child { letter-spacing: .08em; font-weight: 700; margin-bottom: 1.25rem; }
   .asideCopy h2 { font-size: clamp(2rem, 4vw, 4rem); line-height: 1.07; letter-spacing: -.045em; font-weight: 720; margin-bottom: 1rem; }
   .asideCopy p:last-child { line-height: 1.5; font-size: 1.05rem; }
+}
+
+/* Auth page grouping: one action per target, no adjacent inline links. */
+.authEntry { display: grid; gap: .85rem; min-width: 0; }
+.authEntry > * { min-width: 0; }
+.sectionTitle { font-size: 1.1rem; line-height: 1.35; font-weight: 700; margin-bottom: .2rem; }
+.channelButtons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.channelButtons > button { min-width: 0; padding-inline: .4rem; }
+.methodDivider { display: flex; align-items: center; gap: .65rem; margin-block: .1rem; text-align: center; }
+.emailEntry { display: grid; }
+.emailEntry > button { width: 100%; min-width: 0; }
+.resetAction { display: flex; justify-content: flex-end; }
+.resetAction > button { text-align: right; }
+.signupPrompt { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; column-gap: .5rem; color: var(--text-secondary); font-size: .85rem; }
+.authForm .inputWrap { min-height: 50px; }
+.authForm .inputWrap > input { scroll-margin-block: 1rem; }
+.authForm .linkAction { max-width: 100%; white-space: normal; }
+.authForm .legal { overflow-wrap: anywhere; margin-top: 1.1rem; }
+@media (max-width: 340px) {
+  .authForm .inputWrap { gap: .35rem; padding-inline: .45rem; }
+  .authForm .inputWrap > input { font-size: 1rem; }
+  .channelButtons > button { font-size: .8rem; }
+}
+@media (max-height: 570px) {
+  .authForm { align-self: start; padding-block: 1rem; }
+  .pageHeader { margin-bottom: .75rem; }
 }

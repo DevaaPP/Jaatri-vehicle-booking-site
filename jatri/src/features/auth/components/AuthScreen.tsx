@@ -412,40 +412,42 @@ export default function AuthScreen({ returnTo, authError }: Props) {
         {step === "phone" && (
           <div
             key="phone"
-            className={`${styles.step} space-y-4`}
+            className={`${styles.step} ${styles.authEntry}`}
           >
             <div>
-              <h2 className="text-lg font-bold text-[var(--text-primary)]">{t("auth.orPhone", "Enter your Mobile Number")}</h2>
-              <p className="text-xs text-[var(--text-secondary)] font-medium mt-0.5">
+              <h2 className={styles.sectionTitle}>{t("auth.orPhone", "Continue with your phone")}</h2>
+              <p className={styles.muted}>
                 {t("auth.sendOtpDesc", "Choose WhatsApp or SMS to get your 6-digit verification code.")}
               </p>
             </div>
 
-            <form onSubmit={handleSendPhoneOtp} className="space-y-3.5">
-              <label className={styles.inputLabel} htmlFor={`${inputPrefix}-mobile`}>Mobile number</label>
-              <div className={styles.inputWrap}>
-                <div className="flex items-center gap-1.5 pr-2.5 border-r border-[var(--border-default)] flex-shrink-0">
-                  <span className="text-base leading-none">🇮🇳</span>
-                  <span className="text-xs font-bold text-[var(--text-primary)]">+91</span>
+            <form onSubmit={handleSendPhoneOtp} className={styles.authEntry}>
+              <div>
+                <label className={styles.inputLabel} htmlFor={`${inputPrefix}-mobile`}>Mobile number</label>
+                <div className={styles.inputWrap}>
+                  <div className="flex items-center gap-1.5 pr-2.5 border-r border-[var(--border-default)] flex-shrink-0">
+                    <span className="text-base leading-none">🇮🇳</span>
+                    <span className="text-xs font-bold text-[var(--text-primary)]">+91</span>
+                  </div>
+                  <input
+                    type="tel"
+                    id={`${inputPrefix}-mobile`}
+                    autoComplete="tel-national"
+                    inputMode="numeric"
+                    required
+                    maxLength={10}
+                    placeholder={t("auth.phonePlaceholder", "10-digit number")}
+                    value={mobileNumber}
+                    onChange={(e) =>
+                      setMobileNumber(e.target.value.replace(/\D/g, "").slice(0, 10))
+                    }
+                    className="bg-transparent"
+                  />
                 </div>
-                <input
-                  type="tel"
-                  id={`${inputPrefix}-mobile`}
-                  autoComplete="tel-national"
-                  inputMode="numeric"
-                  required
-                  maxLength={10}
-                  placeholder={t("auth.phonePlaceholder", "10-digit mobile number")}
-                  value={mobileNumber}
-                  onChange={(e) =>
-                    setMobileNumber(e.target.value.replace(/\D/g, "").slice(0, 10))
-                  }
-                  className="bg-transparent"
-                />
               </div>
 
               {/* OTP Channel Buttons: WhatsApp & SMS */}
-              <div className="grid grid-cols-2 gap-2">
+              <div className={styles.channelButtons}>
                 <button
                   type="button"
                   onClick={(e) => handleSendPhoneOtp(e, "whatsapp")}
@@ -487,7 +489,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
             </form>
 
             {/* DIVIDER */}
-            <div className="flex items-center gap-4 my-3">
+            <div className={styles.methodDivider}>
               <span className="flex-1 h-px bg-[var(--border-default)]" />
               <span className="text-[11px] font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
                 Or continue with
@@ -513,18 +515,17 @@ export default function AuthScreen({ returnTo, authError }: Props) {
             </button>
 
             {/* SWITCH TO EMAIL */}
-            <div className="pt-2 text-center">
+            <div className={styles.emailEntry}>
               <button
                 type="button"
                 onClick={() => {
                   setErrorMessage(null);
                   setStep("email_login");
                 }}
-                className={styles.linkAction}
+                className={styles.secondary}
               >
-                Login with Email & Password
+                <Mail size={18} aria-hidden="true" /> Sign in with email
               </button>
-              <button type="button" onClick={openPasswordReset} className={`block mx-auto ${styles.linkAction}`}>Forgot password?</button>
             </div>
           </div>
         )}
@@ -646,14 +647,14 @@ export default function AuthScreen({ returnTo, authError }: Props) {
         {step === "email_login" && (
           <div
             key="email_login"
-            className={`${styles.step} space-y-4`}
+            className={`${styles.step} ${styles.authEntry}`}
           >
             <div className="flex flex-wrap items-center justify-between gap-x-2">
               <button
-                onClick={() => setStep("phone")}
+                onClick={() => { setErrorMessage(null); setStep("phone"); }}
                 className={styles.linkAction}
               >
-                <ArrowLeft size={14} /> Back to Phone Login
+                <ArrowLeft size={14} aria-hidden="true" /> All sign-in options
               </button>
             </div>
 
@@ -664,7 +665,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
               </p>
             </div>
 
-            <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void handleEmailLogin(); }}>
+            <form className={styles.authEntry} onSubmit={(event) => { event.preventDefault(); void handleEmailLogin(); }}>
               <div>
                 <label className={styles.inputLabel} htmlFor={`${inputPrefix}-email_login-email`}>Email address</label>
                 <div className={styles.inputWrap}>
@@ -703,9 +704,10 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                     <span>{showPassword ? "Hide" : "Show"}</span>
                   </button>
                 </div>
+                <div className={styles.resetAction}>
+                  <button type="button" onClick={openPasswordReset} className={styles.linkAction}>Forgot password?</button>
+                </div>
               </div>
-
-              <button type="button" onClick={openPasswordReset} className={styles.linkAction}>Forgot password?</button>
               <button
                 type="submit"
                 className={`w-full ${styles.primary}`}
@@ -715,15 +717,15 @@ export default function AuthScreen({ returnTo, authError }: Props) {
             </form>
 
             <p className="text-xs text-[var(--text-secondary)]">Registered with Google? Use Continue with Google from the sign-in screen.</p>
-            <p className="mt-4 text-center text-xs text-[var(--text-secondary)] font-medium">
-              Don’t have an account?{" "}
+            <div className={styles.signupPrompt}>
+              <span>Don’t have an account?</span>
               <button
                 onClick={() => setStep("email_signup")}
                 className={styles.linkAction}
               >
                 Sign up with Email
               </button>
-            </p>
+            </div>
           </div>
         )}
 
