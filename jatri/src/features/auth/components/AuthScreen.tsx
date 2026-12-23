@@ -23,14 +23,13 @@ import { signIn } from "next-auth/react";
 import { useDispatch } from "react-redux";
 import { AppDispatch } from "@/redux/store";
 import { setUserData } from "@/redux/userSlice";
-import { useRouter } from "next/navigation";
+import { authDestination, signInHref, safeAuthReturn, isStaffAccount } from "@/lib/authNavigation";
 import { useTranslation } from "@/context/LanguageContext";
-import AuthDialog from "./AuthDialog";
 import styles from "./auth-dialog.module.css";
 
 type Props = {
-  open: boolean;
-  onClose: () => void;
+  returnTo: string;
+  authError?: string;
 };
 
 type AuthStep =
@@ -48,7 +47,7 @@ function WhatsAppIcon({ className = "w-5 h-5" }: { className?: string }) {
   );
 }
 
-export default function AuthModal({ open, onClose }: Props) {
+export default function AuthScreen({ returnTo, authError }: Props) {
   const { t } = useTranslation();
   const [step, setStep] = useState<AuthStep>("phone");
 
@@ -79,14 +78,22 @@ export default function AuthModal({ open, onClose }: Props) {
   const [googleLoading, setGoogleLoading] = useState(false);
 
   const dispatch = useDispatch<AppDispatch>();
-  const router = useRouter();
   const inputPrefix = useId();
   const otpInputRefs = useRef<(HTMLInputElement | null)[]>([]);
-  const authRedirectError = useRef<string | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [destination, setDestination] = useState(returnTo);
+
+  const completeSignIn = (profile: { role?: string; isMobileVerified?: boolean; mobileNumber?: string }, prompt = true) => {
+    if (prompt && !isStaffAccount(profile.role) && (!profile.isMobileVerified || !profile.mobileNumber)) scheduleSignInPhonePrompt();
+    else consumeSignInPhonePrompt();
+    try { sessionStorage.removeItem("jaatri_oauth_return"); } catch {}
+    dispatch(setUserData(profile));
+    window.location.replace(authDestination(profile.role, destination));
+  };
 
   useEffect(() => {
     setShowPassword(false);
-  }, [step, open]);
+  }, [step]);
 
   /* Resend timer countdown */
   useEffect(() => {
@@ -97,15 +104,17 @@ export default function AuthModal({ open, onClose }: Props) {
     return () => clearInterval(timer);
   }, [resendCountdown]);
 
-  /* Reset state on open, preserving an OAuth error long enough to show it. */
   useEffect(() => {
-    if (!open) {
-      authRedirectError.current = null;
-      return;
-    }
-    const url = new URL(window.location.href);
-    const authError = url.searchParams.get("error") ?? authRedirectError.current;
-    authRedirectError.current = authError;
+    headingRef.current?.focus({ preventScroll: true });
+  }, [step]);
+
+  // Keep the redirect target across a provider error, without trusting external URLs.
+  useEffect(() => {
+    if (!authError) return;
+    consumeSignInPhonePrompt();
+    try {
+      if (returnTo === "/") setDestination(safeAuthReturn(sessionStorage.getItem("jaatri_oauth_return")));
+    } catch {}
     setStep(authError === "OriginalSignInMethod" ? "email_login" : "phone");
     setErrorMessage(
       authError === "OriginalSignInMethod"
@@ -114,17 +123,9 @@ export default function AuthModal({ open, onClose }: Props) {
           ? "Sign-in was denied. Use the original sign-in method you registered with: Google or email and password."
           : authError === "Configuration"
             ? "Google sign-in is temporarily unavailable. Please use your original sign-in method or try again later."
-            : authError
-              ? "Google sign-in could not be completed. Try again using your original sign-in method."
-              : null
+            : "Google sign-in could not be completed. Try again using your original sign-in method."
     );
-    if (url.searchParams.has("error")) {
-      url.searchParams.delete("error");
-      window.history.replaceState(window.history.state, "", url.toString());
-    }
-    setDevOtpHint(null);
-    setPhoneOtp(["", "", "", "", "", ""]);
-  }, [open]);
+  }, [authError, returnTo]);
 
   /* Handle Phone OTP Input */
   const handlePhoneOtpChange = (index: number, val: string) => {
@@ -248,19 +249,8 @@ export default function AuthModal({ open, onClose }: Props) {
         return;
       }
 
-      // Sync user profile into Redux
       const meRes = await axios.get("/api/me");
-      dispatch(setUserData(meRes.data));
-
-      onClose();
-
-      if (meRes.data.role === "vendor") {
-        router.push("/partners/dashboard");
-      } else if (meRes.data.role === "admin") {
-        router.push("/admin/dashboard");
-      } else {
-        window.location.reload();
-      }
+      completeSignIn(meRes.data, false);
     } catch (err: any) {
       console.error("Phone OTP verification error:", err);
       setErrorMessage(err?.message || "Verification failed");
@@ -275,8 +265,9 @@ export default function AuthModal({ open, onClose }: Props) {
       setGoogleLoading(true);
       setErrorMessage(null);
       scheduleSignInPhonePrompt();
+      try { sessionStorage.setItem("jaatri_oauth_return", destination); } catch {}
       await signIn("google", {
-        callbackUrl: typeof window !== "undefined" ? window.location.href : "/",
+        callbackUrl: signInHref(destination),
       });
     } catch (err: any) {
       consumeSignInPhonePrompt();
@@ -303,17 +294,7 @@ export default function AuthModal({ open, onClose }: Props) {
       }
 
       const meRes = await axios.get("/api/me");
-      if (!meRes.data.isMobileVerified || !meRes.data.mobileNumber) scheduleSignInPhonePrompt();
-      dispatch(setUserData(meRes.data));
-      onClose();
-
-      if (meRes.data.role === "vendor") {
-        router.push("/partners/dashboard");
-      } else if (meRes.data.role === "admin") {
-        router.push("/admin/dashboard");
-      } else {
-        window.location.reload();
-      }
+      completeSignIn(meRes.data);
     } catch (err) {
       setErrorMessage("Sign-in failed. Check your details and use the method you originally registered with (Google or email/password).");
     }
@@ -378,16 +359,7 @@ export default function AuthModal({ open, onClose }: Props) {
 
         if (!loginRes?.error) {
           const meRes = await axios.get("/api/me");
-          if (!meRes.data.isMobileVerified || !meRes.data.mobileNumber) scheduleSignInPhonePrompt();
-          dispatch(setUserData(meRes.data));
-          onClose();
-          if (meRes.data.role === "vendor") {
-            router.push("/partners/dashboard");
-          } else if (meRes.data.role === "admin") {
-            router.push("/admin/dashboard");
-          } else {
-            window.location.reload();
-          }
+          completeSignIn(meRes.data);
           return;
         }
       }
@@ -402,7 +374,21 @@ export default function AuthModal({ open, onClose }: Props) {
   };
 
   return (
-    <AuthDialog open={open} onClose={onClose} title={t("nav.signIn", "Sign in")} focusKey={step}>
+    <main className={styles.authPage}>
+      <aside className={styles.authAside} aria-hidden="true">
+        <div className={styles.asideCopy}>
+          <p>Jaatri <span lang="as">যাত্ৰী</span></p>
+          <h2>Every journey starts here.</h2>
+          <p>Travel across Assam and beyond, with Jaatri.</p>
+        </div>
+      </aside>
+      <section className={styles.authForm} aria-labelledby="auth-page-heading">
+        <header className={styles.pageHeader}>
+          <Link href="/" className={styles.wordmark}>Jaatri <span lang="as">যাত্ৰী</span></Link>
+          <h1 ref={headingRef} tabIndex={-1} id="auth-page-heading" className={styles.title}>
+            {step === "email_signup" ? "Create your account" : step === "email_otp" || step === "phone_otp" ? "Verify your account" : t("nav.signIn", "Sign in")}
+          </h1>
+        </header>
       <p className="sr-only" role="status">{step === "phone_otp" ? `Verification code sent via ${sentChannel === "sms" ? "SMS" : "WhatsApp"}.` : ""}</p>
       {/* ERROR NOTIFICATION */}
       {errorMessage && (
@@ -420,7 +406,7 @@ export default function AuthModal({ open, onClose }: Props) {
             className={`${styles.step} space-y-4`}
           >
             <div>
-              <h3 className="text-lg font-bold text-[var(--text-primary)]">{t("auth.orPhone", "Enter your Mobile Number")}</h3>
+              <h2 className="text-lg font-bold text-[var(--text-primary)]">{t("auth.orPhone", "Enter your Mobile Number")}</h2>
               <p className="text-xs text-[var(--text-secondary)] font-medium mt-0.5">
                 {t("auth.sendOtpDesc", "Choose WhatsApp or SMS to get your 6-digit verification code.")}
               </p>
@@ -552,7 +538,7 @@ export default function AuthModal({ open, onClose }: Props) {
             </div>
 
             <div>
-              <h3 className="text-lg font-bold text-[var(--text-primary)]">{t("auth.enterOtp", "Verify your Number")}</h3>
+              <h2 className="text-lg font-bold text-[var(--text-primary)]">{t("auth.enterOtp", "Verify your Number")}</h2>
               <p className="text-xs text-[var(--text-secondary)] font-medium mt-0.5">
                 Enter the 6-digit code sent via {sentChannel === "whatsapp" ? "WhatsApp" : "SMS"} to{" "}
                 <strong className="text-[var(--text-primary)]">+91 {mobileNumber}</strong>
@@ -662,7 +648,7 @@ export default function AuthModal({ open, onClose }: Props) {
             </div>
 
             <div>
-              <h3 className="text-lg font-bold text-[var(--text-primary)]">Email Login</h3>
+              <h2 className="text-lg font-bold text-[var(--text-primary)]">Email Login</h2>
               <p className="text-xs text-[var(--text-secondary)] font-medium">
                 Log in with your email and password.
               </p>
@@ -743,7 +729,7 @@ export default function AuthModal({ open, onClose }: Props) {
             </button>
 
             <div>
-              <h3 className="text-lg font-bold text-[var(--text-primary)]">Create Account</h3>
+              <h2 className="text-lg font-bold text-[var(--text-primary)]">Create Account</h2>
               <p className="text-xs text-[var(--text-secondary)] font-medium">
                 Register with your email to get started.
               </p>
@@ -851,7 +837,7 @@ export default function AuthModal({ open, onClose }: Props) {
             </div>
 
             <div>
-              <h3 className="text-lg font-bold text-[var(--text-primary)]">Verify Email</h3>
+              <h2 className="text-lg font-bold text-[var(--text-primary)]">Verify Email</h2>
               <p className="text-xs text-[var(--text-secondary)] font-medium mt-0.5">
                 Enter the 6-digit verification code sent to <strong className="text-[var(--text-primary)]">{email}</strong>
               </p>
@@ -945,26 +931,25 @@ export default function AuthModal({ open, onClose }: Props) {
         By proceeding, you agree to Jaatri&apos;s{" "}
         <Link
           href="/terms"
-          onClick={onClose}
         >
           Terms of Service
         </Link>
         ,{" "}
         <Link
           href="/privacy"
-          onClick={onClose}
         >
           Privacy Policy
         </Link>
         , and{" "}
         <Link
           href="/cancellation-refund"
-          onClick={onClose}
         >
           Refund Terms
         </Link>
         .
       </p>
-    </AuthDialog>
+        <Link href="/" className={styles.exitLink}>Continue browsing</Link>
+      </section>
+    </main>
   );
 }

@@ -17,7 +17,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { useSelector } from "react-redux";
 import { RootState } from "@/redux/store";
 import useGetMe from "@/shared/hooks/useGetMe";
-import AuthModal from "@/features/auth/components/AuthModal";
+import useSignInNavigation from "@/features/auth/useSignInNavigation";
 import { getSocket, joinBookingRoom, leaveBookingRoom } from "@/lib/socket";
 import { checkoutDispatchAttempt, checkoutStatusFromBooking, isCheckoutEventForRide, isTerminalCheckoutStatus, reduceCheckoutStatus, type CheckoutStatus as Status } from "@/lib/checkoutBookingStatus";
 import type { IFareBreakdown } from "@/lib/fareEngine";
@@ -106,7 +106,7 @@ export default function CheckoutContent() {
   const [driverPreference, setDriverPreference] = useState<DriverPreference>("any");
   const [noWomenDrivers, setNoWomenDrivers] = useState(false);
   const [searchRadiusKm, setSearchRadiusKm] = useState<number>(10);
-  const [showAuthModal, setShowAuthModal] = useState(false);
+  const openSignIn = useSignInNavigation();
 
   const VehicleIcon = VEHICLE_ICONS[vehicle.toLowerCase()] || Car;
 
@@ -411,7 +411,7 @@ export default function CheckoutContent() {
 
     if (!userData) {
       setBookingError("Please sign in or create an account to request a ride. Your booking draft is saved.");
-      setShowAuthModal(true);
+      openSignIn();
       return;
     }
 
@@ -476,7 +476,7 @@ export default function CheckoutContent() {
 
       if (res.status === 401) {
         setBookingError("Please sign in to request a ride. Your booking details are preserved.");
-        setShowAuthModal(true);
+        openSignIn();
         return;
       }
 
@@ -1304,7 +1304,7 @@ export default function CheckoutContent() {
                           {bookingError.toLowerCase().includes("sign in") && (
                             <button
                               type="button"
-                              onClick={() => setShowAuthModal(true)}
+                              onClick={() => openSignIn()}
                               className="mt-2 min-h-11 text-xs font-bold text-[var(--on-primary)] bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] px-3.5 py-1.5 rounded-[6px] transition cursor-pointer"
                             >
                               Sign In Now
@@ -1335,7 +1335,7 @@ export default function CheckoutContent() {
                         disabled={loading}
                         error={currentCoupon?.error || ""}
                         notice={currentCoupon?.notice || ""}
-                        onSignIn={() => setShowAuthModal(true)}
+                        onSignIn={() => openSignIn()}
                         onApply={applyCoupon}
                         onRemove={() => {
                           setCouponState({ key: couponKey, notice: "Coupon removed. Your fare has been updated." });
@@ -1631,7 +1631,7 @@ export default function CheckoutContent() {
       </div>
 
       {/* Auth Modal for Quick Login on Checkout */}
-      <AuthModal open={showAuthModal} onClose={() => setShowAuthModal(false)} />
+
 
       {/* Dedicated Woman Driver Availability Modal */}
       <NoWomenDriversModal

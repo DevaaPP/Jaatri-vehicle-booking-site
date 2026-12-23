@@ -8,7 +8,7 @@ import { useSelector } from "react-redux";
 import type { RootState } from "@/redux/store";
 import { useSession } from "next-auth/react";
 
-const hiddenRoutes = [/^\/book$/, /^\/checkout$/, /^\/ride\//, /^\/track\//, /^\/video-kyc\//, /^\/admin/, /^\/partner\/active-ride/, /^\/partner\/onboard/];
+const hiddenRoutes = [/^\/sign-in$/, /^\/book$/, /^\/checkout$/, /^\/ride\//, /^\/track\//, /^\/video-kyc\//, /^\/admin/, /^\/partner\/active-ride/, /^\/partner\/onboard/];
 type Tab = { href: string; label: string; key: string; Icon: LucideIcon; active?: string[] };
 const riderTabs: Tab[] = [
   { href: "/", label: "Home", key: "home", Icon: House },

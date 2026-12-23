@@ -35,7 +35,7 @@ import {
 import RiderPageHead from "@/features/rider/components/RiderPageHead";
 import Nav from "@/shared/components/Nav";
 import Footer from "@/shared/components/Footer";
-import AuthModal from "@/features/auth/components/AuthModal";
+import useSignInNavigation from "@/features/auth/useSignInNavigation";
 import { useTheme, Theme } from "@/context/ThemeContext";
 import AccessibleDialog from "@/shared/components/AccessibleDialog";
 import { useTranslation, SUPPORTED_LANGUAGES } from "@/context/LanguageContext";
@@ -59,7 +59,7 @@ export default function SettingsPage() {
   const [pushNotice, setPushNotice] = useState("");
 
   const [mounted, setMounted] = useState(false);
-  const [showAuthModal, setShowAuthModal] = useState(false);
+  const openSignIn = useSignInNavigation();
   const { isSigningOut, signOutError, handleSignOut } = useSignOut();
   const [savedNotice, setSavedNotice] = useState("");
   const [placeError, setPlaceError] = useState("");
@@ -320,7 +320,7 @@ export default function SettingsPage() {
               </div>
               <button
                 type="button"
-                onClick={() => setShowAuthModal(true)}
+                onClick={() => openSignIn()}
                 className="px-4 py-2 rounded-[8px] bg-[#213650] hover:bg-[#142238] text-white text-xs font-bold transition cursor-pointer shrink-0"
               >
                 Sign In
@@ -941,7 +941,6 @@ export default function SettingsPage() {
         </AccessibleDialog>
       )}
 
-      <AuthModal open={showAuthModal} onClose={() => setShowAuthModal(false)} />
     </div>
   );
 }

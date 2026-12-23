@@ -1,9 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "./auth";
+import { signInHref } from "@/lib/authNavigation";
 
 /* ================= CONFIG ================= */
 
 const PUBLIC_ROUTES = [
+  "/sign-in",
   "/",
   "/book",
   "/booking",
@@ -132,7 +134,7 @@ function noCacheResponse(res: NextResponse = NextResponse.next()) {
       );
     }
     if (AUTHENTICATED_PAGE_ROOTS.some((root) => pathname === root || pathname.startsWith(root + "/"))) {
-      return NextResponse.redirect(new URL("/", req.nextUrl));
+      return noCacheResponse(NextResponse.redirect(new URL(signInHref(pathname + req.nextUrl.search), req.nextUrl)));
     }
     // Fail closed for unclassified pages without telling crawlers that an
     // unrelated or retired URL has moved to the homepage.

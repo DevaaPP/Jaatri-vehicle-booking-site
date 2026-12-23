@@ -20,7 +20,7 @@ import {
   Settings as SettingsIcon,
   Bell,
 } from "lucide-react";
-import AuthModal from "@/features/auth/components/AuthModal";
+import useSignInNavigation from "@/features/auth/useSignInNavigation";
 import { useDispatch, useSelector } from "react-redux";
 import { AppDispatch, RootState } from "@/redux/store";
 import { useSession } from "next-auth/react";
@@ -51,20 +51,12 @@ const NAV_KEYS: Record<string, string> = {
 export default function Nav({ user: propUser }: { user?: any } = {}) {
   const { t } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [authOpen, setAuthOpen] = useState(false);
-
-  // Auto-open login modal if redirected back with OAuth error parameter or via custom event
+  const openSignIn = useSignInNavigation();
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("error")) {
-      setAuthOpen(true);
-    }
-
-    const handleOpenAuth = () => setAuthOpen(true);
+    const handleOpenAuth = () => openSignIn();
     window.addEventListener("open-auth-modal", handleOpenAuth);
     return () => window.removeEventListener("open-auth-modal", handleOpenAuth);
-  }, []);
+  }, [openSignIn]);
   const [profileOpen, setProfileOpen] = useState(false);
   const [mobileProfileOpen, setMobileProfileOpen] = useState(false);
   const profilePanelId = useId();
@@ -390,7 +382,7 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
                 <div className="w-11 h-11 rounded-[8px] bg-stone-200 dark:bg-[#263d54] animate-pulse border border-stone-300 dark:border-[#4e697f]" />
               ) : (
                 <button
-                  onClick={() => setAuthOpen(true)}
+                  onClick={() => openSignIn()}
                   data-shell-primary
                   className="px-6 py-2.5 rounded-[8px] font-bold text-[15px] sm:text-[16px] transition shadow-xs active:scale-95 bg-[#213650] hover:bg-[#142238] dark:bg-[#354f68] dark:hover:bg-[#213650] text-white"
                 >
@@ -416,7 +408,7 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
                 <div className="w-9 h-9 rounded-[8px] bg-stone-200 dark:bg-[#263d54] animate-pulse border border-stone-300 dark:border-[#4e697f]" />
               ) : (
                 <button
-                  onClick={() => setAuthOpen(true)}
+                  onClick={() => openSignIn()}
                   data-shell-primary
                   className="px-3.5 py-1.5 rounded-[8px] text-xs font-extrabold shadow-2xs active:scale-[0.97] transition bg-[#213650] hover:bg-[#142238] dark:bg-[#354f68] dark:hover:bg-[#213650] text-white"
                 >
@@ -555,7 +547,7 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
             <section aria-labelledby={drawerTitleId + "-prefs"} className="mt-6 space-y-3 border-t border-[var(--border-default)] pt-4">
               <h3 id={drawerTitleId + "-prefs"} className="text-sm font-semibold text-[var(--text-secondary)]">Account and preferences</h3>
               {!currentUser && (
-                <button type="button" onClick={() => { setMenuOpen(false); setAuthOpen(true); }}
+                <button type="button" onClick={() => { setMenuOpen(false); openSignIn(); }}
                   className="flex min-h-11 w-full items-center justify-between rounded-lg border border-[var(--border-interactive)] px-3 text-sm font-semibold">
                   <LocalizedText id="nav.signIn" fallback="Sign in or create an account" />
                   <ArrowRight size={16} aria-hidden="true" />
@@ -585,7 +577,6 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
         </AccessibleDialog>
       )}
 
-      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
     </>
   );
 }
