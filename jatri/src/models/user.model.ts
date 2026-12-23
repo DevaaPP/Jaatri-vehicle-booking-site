@@ -1,6 +1,6 @@
 ﻿import mongoose, { Schema, Document, type Types } from "mongoose";
 
-export type UserRole = "user" | "vendor" | "admin";
+export type UserRole = "user" | "vendor" | "admin" | "support";
 export type VendorStatus = "pending" | "approved" | "rejected";
 
 export type VideoKycStatus =
@@ -121,6 +121,7 @@ socketId:string | null
     eduEmail?: string;
     documentType?: string;
     documentUrl?: string;
+    privateEvidenceId?: Types.ObjectId;
     academicYear?: string;
     submittedAt?: Date;
     verifiedAt?: Date;
@@ -211,7 +212,7 @@ const UserSchema = new Schema<IUser>(
 
     role: {
       type: String,
-      enum: ["user", "vendor", "admin"],
+      enum: ["user", "vendor", "admin", "support"],
       default: "user",
       index: true,
     },
@@ -427,6 +428,7 @@ const UserSchema = new Schema<IUser>(
       eduEmail: { type: String, trim: true, lowercase: true },
       documentType: { type: String, trim: true },
       documentUrl: { type: String, trim: true },
+      privateEvidenceId: { type: Schema.Types.ObjectId, ref: "StudentPrivateEvidence" },
       academicYear: { type: String, trim: true },
       submittedAt: { type: Date },
       verifiedAt: { type: Date },

@@ -5,6 +5,8 @@ import { NextResponse } from "next/server";
 import connectDb from "@/lib/db";
 import { auth } from "@/auth";
 import User from "@/models/user.model";
+import Evidence from "@/models/studentPrivateEvidence.model";
+import { validId } from "@/lib/supportPolicy";
 import StudentConfig from "@/models/studentConfig.model";
 
 import { validateStudentEmail } from "@/lib/studentVerification";
@@ -138,7 +140,7 @@ export async function POST(req: Request) {
       studentName,
       studentIdNumber,
       documentType,
-      documentUrl,
+      evidenceId,
       academicYear,
     } = body;
 
@@ -262,6 +264,10 @@ export async function POST(req: Request) {
           );
         }
 
+        if (userDoc.studentVerification?.verificationMethod !== "institutional_email" || userDoc.studentVerification?.eduEmail !== cleanEduEmail || userDoc.studentVerification?.institutionName !== trimmedInstitution) {
+          return NextResponse.json({ success: false, message: "Request a new code for this institution and email.", requiresOtp: true }, { status: 400 });
+        }
+
         if (!userDoc.studentVerification?.activationOtp) {
           return NextResponse.json(
             { success: false, message: "No active verification code found. Please request a new code.", requiresOtp: true },
@@ -370,6 +376,15 @@ export async function POST(req: Request) {
       );
     }
 
+    if (method === "student_id" || method === "enrollment_document") {
+      if (!validId(evidenceId) || !await Evidence.exists({ _id: evidenceId, owner: userDoc._id, expiresAt: { $gt: new Date() } })) {
+        return NextResponse.json({ success: false, message: "Upload a clear private JPEG or PNG of your current enrollment evidence." }, { status: 400 });
+      }
+      if (typeof studentIdNumber !== "string" || !studentIdNumber.trim() || studentIdNumber.trim().length > 100) {
+        return NextResponse.json({ success: false, message: "Enter your current student ID or enrollment number." }, { status: 400 });
+      }
+    }
+
     // ── METHOD 2: STUDENT ID / ROLL NUMBER (Enters Pending Administrative Review) ──
     if (method === "student_id") {
       if (!studentName?.trim() || !studentIdNumber?.trim()) {
@@ -408,7 +423,7 @@ export async function POST(req: Request) {
         verificationMethod: "student_id",
         studentName: studentName.trim(),
         studentIdNumber: cleanStudentId,
-        documentUrl: documentUrl?.trim() || undefined,
+        privateEvidenceId: evidenceId,
         academicYear: academicYear?.trim() || "Current Academic Year",
         submittedAt: new Date(),
       };
@@ -425,7 +440,7 @@ export async function POST(req: Request) {
         success: true,
         isStudent: false,
         status: "pending",
-        message: "Your Student ID has been submitted for review. An administrator will verify your enrollment within 24-48 hours.",
+        message: "Your Student ID has been submitted for review. Support staff will verify your enrollment before activating the student pass.",
         verification: userDoc.studentVerification,
       });
     }
@@ -447,7 +462,8 @@ export async function POST(req: Request) {
         verificationMethod: "enrollment_document",
         studentName: studentName.trim(),
         documentType: documentType.trim(),
-        documentUrl: documentUrl?.trim() || undefined,
+        studentIdNumber: studentIdNumber.trim().toUpperCase(),
+        privateEvidenceId: evidenceId,
         academicYear: academicYear?.trim() || "Current Academic Year",
         submittedAt: new Date(),
       };
@@ -464,7 +480,7 @@ export async function POST(req: Request) {
         success: true,
         isStudent: false,
         status: "pending",
-        message: "Your enrollment documents have been submitted for review. An administrator will verify your credentials within 24-48 hours.",
+        message: "Your enrollment documents have been submitted for review. Support staff will verify your credentials before activating the student pass.",
         verification: userDoc.studentVerification,
       });
     }

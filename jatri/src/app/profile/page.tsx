@@ -77,6 +77,8 @@ export default function ProfilePage() {
   const [eduEmail, setEduEmail] = useState("");
   const [studentFullName, setStudentFullName] = useState("");
   const [studentIdNumber, setStudentIdNumber] = useState("");
+  const [studentEvidence, setStudentEvidence] = useState<File | null>(null);
+  const [studentEvidenceId, setStudentEvidenceId] = useState<string | null>(null);
   const [documentType, setDocumentType] = useState("Bonafide Certificate");
   const [academicYear, setAcademicYear] = useState("2026-2027");
   const [submittingStudent, setSubmittingStudent] = useState(false);
@@ -235,6 +237,9 @@ export default function ProfilePage() {
       }
     }
 
+    if (verifyMethod !== "institutional_email" && (!studentIdNumber.trim() || !studentEvidence)) {
+      setStudentError("Enter your student ID and choose a current enrollment image."); return;
+    }
     try {
       setSubmittingStudent(true);
       const payload: any = {
@@ -256,6 +261,14 @@ export default function ProfilePage() {
         }
       }
 
+      if (verifyMethod !== "institutional_email" && studentEvidence) {
+        if (studentEvidenceId) payload.evidenceId = studentEvidenceId;
+        else {
+          const form = new FormData(); form.append("evidence", studentEvidence);
+          const upload = await axios.post("/api/user/student-evidence", form);
+          payload.evidenceId = upload.data.evidenceId; setStudentEvidenceId(upload.data.evidenceId);
+        }
+      }
       const res = await axios.post("/api/user/verify-student", payload);
 
       if (res.data.success) {
@@ -272,6 +285,7 @@ export default function ProfilePage() {
             });
           }, 1000);
         } else {
+          setStudentEvidence(null); setStudentEvidenceId(null);
           setVerifiedResult(res.data);
           setStudentStep(3);
           fetchStudentStatus();
@@ -1412,6 +1426,8 @@ export default function ProfilePage() {
                           />
                         </div>
                         <div>
+                          <label htmlFor="enrollment-id" className="block text-xs font-bold">Student ID / Enrollment number *</label>
+                          <input id="enrollment-id" type="text" required value={studentIdNumber} onChange={e => setStudentIdNumber(e.target.value)} className="w-full min-h-11 rounded-lg border border-[var(--border-default)] px-3" />
                           <label htmlFor="student-document-type" className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1">
                             Document Type
                           </label>
@@ -1439,8 +1455,16 @@ export default function ProfilePage() {
                       </div>
                     )}
 
+                    {verifyMethod !== "institutional_email" && (
+                      <div className="space-y-2">
+                        <label htmlFor="student-evidence" className="block text-sm font-semibold">Private enrollment evidence *</label>
+                        <input id="student-evidence" type="file" accept="image/jpeg,image/png" required onChange={e => {setStudentEvidence(e.target.files?.[0] || null); setStudentEvidenceId(null);}}
+                          className="block w-full min-h-11 text-sm border border-[var(--border-default)] rounded-lg p-2" />
+                        <p className="text-xs text-[var(--text-secondary)]">JPEG or PNG up to 2 MB. Visible only to authorized verification staff; expires after 30 days for automatic deletion. Do not upload unrelated identity or bank documents.</p>
+                      </div>
+                    )}
                     <div className="p-3 bg-white/70 dark:bg-[#263d54]/70 border border-[var(--border-default)] rounded-[8px] text-[10px] text-[var(--text-secondary)] leading-snug">
-                      🔒 <b>DPDP Act Privacy Notice:</b> Your academic data is collected solely to authenticate student discount eligibility and will not be shared with advertisers or third parties.
+                      🔒 <b>DPDP Act Privacy Notice:</b> Your academic data is collected to verify student discount eligibility. Authorized staff may confirm enrollment with the issuing institution. It is not used for advertising.
                     </div>
 
                     <div className="flex items-center gap-2 pt-1">

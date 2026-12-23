@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import connectDb from "@/lib/db";
 import Booking from "@/models/booking.model";
+import User from "@/models/user.model";
 import { auth } from "@/auth";
 import { emitSocketEvent } from "@/lib/socketServerEmit";
 
@@ -8,6 +9,10 @@ export async function POST(req: NextRequest) {
   try {
     await connectDb();
     const session = await auth();
+    if (session?.user?.id) {
+      const actor = await User.findById(session.user.id).select("role").lean();
+      if (!actor || actor.role === "support") return NextResponse.json({ message: "Access denied" }, { status: 403 });
+    }
     const { inviteCode, action = "accept" } = await req.json();
 
     if (!inviteCode) {

@@ -75,4 +75,10 @@ describe("credential and Google verification gate", () => {
     expect(await captured.config.callbacks.signIn({ user: { email: "fixture@example.invalid" }, account: { provider: "google" }, profile: { email_verified: true } })).toBe("/sign-in?error=OriginalSignInMethod");
   });
 
+  it("requires a dedicated email sign-in for support, not a phone OTP", async () => {
+    findOne.mockResolvedValue({ _id: "fixture", role: "support", isEmailVerified: true });
+    await expect(captured.config.providers[0].authorize({ isPhoneLogin: "true", phone: "9999900001", otp: "123456" })).rejects.toThrow("dedicated verified email");
+    expect(compare).not.toHaveBeenCalled();
+  });
+
 });

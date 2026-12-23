@@ -12,6 +12,8 @@ export default async function Home() {
 
   // Instant role redirect checks based on verified session JWT (synced in auth.ts)
   // Eliminates blocking DB connection latency on every page transition to "/"
+  if (session?.user?.role === "support") redirect("/support/dashboard");
+
   if (session?.user?.role === "admin") {
     redirect("/admin/dashboard");
   }

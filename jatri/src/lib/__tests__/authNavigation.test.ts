@@ -18,6 +18,8 @@ describe("dedicated authentication page routing", () => {
     expect(authDestination("user", "/support/dashboard")).toBe("/");
     expect(authDestination("user", "/partner/onboard/vehicle")).toBe("/partner/onboard/vehicle");
     expect(authDestination("vendor", "/checkout")).toBe("/partners/dashboard");
+    expect(authDestination("vendor", "/help/requests?bookingId=fixture")).toBe("/help/requests?bookingId=fixture");
+    expect(safeAuthReturn("/help/requests?bookingId=fixture")).toBe("/help/requests?bookingId=fixture");
     expect(authDestination("admin", "/book")).toBe("/admin/dashboard");
     expect(authDestination("support", "/book")).toBe("/support/dashboard");
     expect(authDestination("support", "/support/tickets/123")).toBe("/support/tickets/123");

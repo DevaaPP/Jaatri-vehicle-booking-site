@@ -8,7 +8,7 @@ export function safeAuthReturn(value?: string | null): string {
     if (parsed.origin !== "https://jaatri.invalid" || decoded.startsWith("//") ||
         /[\\%\u0000-\u001f\u007f]/.test(decoded) ||
         /^\/(?:sign-in|api|_next)(?:\/|$)/i.test(decoded)) return "/";
-    const knownPage = /^(?:\/|\/(?:book|booking|bookings|cancellation-refund|checkout|contact|cookies|explore|faq|fleet|grievance|group\/join|partner-terms|payment-terms|photo-credits|privacy|profile|referral|safety|search|settings|terms|wallet)\/?|\/(?:admin|support|partner|partners|ride|track|video-kyc)(?:\/.*)?)$/.test(decoded);
+    const knownPage = /^(?:\/|\/(?:book|booking|bookings|cancellation-refund|checkout|contact|cookies|explore|faq|fleet|grievance|group\/join|help\/requests|partner-terms|payment-terms|photo-credits|privacy|profile|referral|safety|search|settings|terms|wallet)\/?|\/(?:admin|support|partner|partners|ride|track|video-kyc)(?:\/.*)?)$/.test(decoded);
     if (!knownPage) return "/";
     return parsed.pathname + parsed.search + parsed.hash;
   } catch { return "/"; }
@@ -25,7 +25,7 @@ export function authDestination(role?: string | null, returnTo?: string | null):
   const pathname = new URL(target, "https://jaatri.invalid").pathname;
   if (role === "admin") return pathname.startsWith("/admin/") ? target : "/admin/dashboard";
   if (role === "support") return pathname.startsWith("/support/") ? target : "/support/dashboard";
-  if (role === "vendor") return /^\/partners?(?:\/|$)/.test(pathname) ? target : "/partners/dashboard";
+  if (role === "vendor") return /^\/partners?(?:\/|$)/.test(pathname) || pathname === "/help/requests" ? target : "/partners/dashboard";
   if (/^\/(?:admin|support|partners?)(?:\/|$)/.test(pathname) &&
       !/^\/partner\/onboard(?:\/|$)/.test(pathname)) return "/";
   return target;

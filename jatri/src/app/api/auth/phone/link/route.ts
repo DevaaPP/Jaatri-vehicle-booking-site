@@ -64,6 +64,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Authenticated user not found" }, { status: 404 });
     }
 
+    if (["admin", "support"].includes(currentUser.role) || (phoneRecord._id.toString() !== currentUser._id.toString() && ["admin", "support"].includes(phoneRecord.role))) {
+      return NextResponse.json({ error: "Staff accounts cannot be linked or merged through phone verification." }, { status: 403 });
+    }
+
     // If phoneRecord was an empty/stub user created by send-otp, remove or merge
     if (phoneRecord._id.toString() !== currentUser._id.toString()) {
       // If phoneRecord has no real bookings, remove stub

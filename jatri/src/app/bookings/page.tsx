@@ -265,6 +265,7 @@ export default function MyBookingsPage() {
                       </div>
                     </div>
                     <div className="mt-2 flex flex-wrap justify-end gap-2">
+                      <a href={`/help/requests?bookingId=${booking._id}`} className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold">Get support</a>
                       {booking.status === "completed" && (
                         <button type="button" onClick={() => {
                           setSelectedBookingForInvoice(booking);
