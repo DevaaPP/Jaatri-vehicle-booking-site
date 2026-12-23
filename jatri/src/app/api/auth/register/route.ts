@@ -55,15 +55,15 @@ export async function POST(req: NextRequest) {
     };
     // A repeated signup cannot alter a verified account or an account linked to
     // a phone/partner identity. Keep the new password inactive until verification.
-    const existing = await User.findOne({ email }).select("_id role isEmailVerified isMobileVerified mobileNumber");
+    const existing = await User.findOne({ email }).select("_id role isEmailVerified isMobileVerified mobileNumber emailAuthMethod");
     let userId;
     if (existing) {
-      if (existing.isEmailVerified || existing.isMobileVerified || existing.mobileNumber || existing.role !== "user") {
+      if (existing.emailAuthMethod === "google" || existing.isEmailVerified || existing.isMobileVerified || existing.mobileNumber || existing.role !== "user") {
         return NextResponse.json({ message: "Account already exists. Please sign in using your existing method." }, { status: 409 });
       }
       const updated = await User.findOneAndUpdate({
         _id: existing._id, isEmailVerified: { $ne: true }, isMobileVerified: { $ne: true },
-        role: "user", mobileNumber: { $in: [null, ""] },
+        role: "user", emailAuthMethod: { $ne: "google" }, mobileNumber: { $in: [null, ""] },
         $and: [
           { $or: [
             { emailRegistration: { $exists: false } },

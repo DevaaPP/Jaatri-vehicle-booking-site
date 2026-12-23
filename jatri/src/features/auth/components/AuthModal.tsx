@@ -93,7 +93,7 @@ export default function AuthModal({ open, onClose }: Props) {
       } else if (authError === "Configuration") {
         setErrorMessage("Google Sign-In is not configured yet (missing GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET). Please use Phone/OTP or add keys in .env.local.");
       } else if (authError === "AccessDenied") {
-        setErrorMessage("Access was denied. Please select a valid Google account.");
+        setErrorMessage("Sign-in was denied. If you registered with email and password, use that original sign-in method.");
       }
     }
   }, [open]);
@@ -293,7 +293,7 @@ export default function AuthModal({ open, onClose }: Props) {
       });
 
       if (res?.error) {
-        setErrorMessage("Invalid email or password. If you have not verified your email, complete sign-up first.");
+        setErrorMessage("Sign-in failed. Check your details or use the method you registered with (Google or email/password).");
         return;
       }
 

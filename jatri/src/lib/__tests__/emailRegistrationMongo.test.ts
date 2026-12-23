@@ -44,12 +44,17 @@ describe.skipIf(!uri)("email registration against isolated MongoDB", () => {
     check.mockReturnValue({ allowed: true });
   });
   it("rejects weak new passwords before sending or persisting a challenge", async () => {
-    for (const invalid of ["short123!", "passwordpassword", "🌿".repeat(19)]) {
+    for (const invalid of ["short123!", "greenforest", "password1234", "passwordpassword", "🌿".repeat(19)]) {
       const address = email();
       expect((await signup(address, invalid)).status).toBe(400);
       expect(await User.findOne({ email: address })).toBeNull();
     }
     expect(sendMail).not.toHaveBeenCalled();
+  });
+  it("accepts a unique twelve-character passphrase", async () => {
+    const address = email();
+    expect((await signup(address, "green forest")).status).toBe(201);
+    expect(sendMail).toHaveBeenCalledTimes(1);
   });
   it("does not create a registration if mail configuration is missing", async () => {
     const address = email();
@@ -88,6 +93,7 @@ describe.skipIf(!uri)("email registration against isolated MongoDB", () => {
     expect(results.map(r => r.status).filter(status => status === 200)).toHaveLength(1);
     const verified = await User.findOne({ email: address }).select("+emailRegistration");
     expect(verified?.isEmailVerified).toBe(true);
+    expect(verified?.emailAuthMethod).toBe("password");
     expect(await bcrypt.compare(password, verified!.password!)).toBe(true);
     expect(verified?.emailRegistration).toBeUndefined();
     expect((await confirm(address, code, body.challengeId)).status).toBe(410);
@@ -119,7 +125,7 @@ describe.skipIf(!uri)("email registration against isolated MongoDB", () => {
     expect((await signup(address)).status).toBe(429);
   });
   it("cannot overwrite an existing verified or phone-linked user", async () => {
-    for (const data of [{ isEmailVerified: true }, { mobileNumber: "9999900000", isMobileVerified: true }, { role: "admin" }]) {
+    for (const data of [{ isEmailVerified: true }, { emailAuthMethod: "google", isEmailVerified: true }, { emailAuthMethod: "google" }, { mobileNumber: "9999900000", isMobileVerified: true }, { role: "admin" }]) {
       const address = email();
       await User.create({ email: address, name: "Existing", password: "unchanged", ...data });
       expect((await signup(address)).status).toBe(409);

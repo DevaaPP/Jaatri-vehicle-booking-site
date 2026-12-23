@@ -36,13 +36,43 @@ describe("credential and Google verification gate", () => {
   it("does not activate a pre-existing unverified password when Google proves email ownership", async () => {
     findOne.mockResolvedValue({ _id: "fixture", role: "user", password: "legacy", isEmailVerified: false });
     updateOne.mockResolvedValue({ matchedCount: 1 });
-    findById.mockResolvedValue({ _id: "fixture", role: "user", isEmailVerified: true });
+    findById.mockResolvedValue({ _id: "fixture", role: "user", isEmailVerified: true, emailAuthMethod: "google" });
     const user = { email: "fixture@example.invalid" };
     expect(await captured.config.callbacks.signIn({ user, account: { provider: "google" }, profile: { email_verified: true } })).toBe(true);
     expect(updateOne).toHaveBeenCalledWith(
-      { _id: "fixture", isEmailVerified: { $ne: true } },
-      { $set: { isEmailVerified: true }, $unset: { password: 1, emailRegistration: 1 } },
+      { _id: "fixture", isEmailVerified: { $ne: true }, emailAuthMethod: { $ne: "password" } },
+      { $set: { isEmailVerified: true, emailAuthMethod: "google" }, $unset: { password: 1, emailRegistration: 1 } },
     );
     expect(user).toMatchObject({ id: "fixture", role: "user" });
   });
+  it("rejects password login to a Google account even if a legacy hash is present", async () => {
+    findOne.mockResolvedValue({ _id: "fixture", password: "legacy", emailAuthMethod: "google", isEmailVerified: true });
+    await expect(captured.config.providers[0].authorize({ email: "fixture@example.invalid", password: "password" })).rejects.toThrow("original method");
+    expect(compare).not.toHaveBeenCalled();
+  });
+  it("rejects Google for verified password accounts, including legacy accounts", async () => {
+    for (const method of ["password", undefined]) {
+      findOne.mockResolvedValue({ _id: "fixture", password: "hash", isEmailVerified: true, emailAuthMethod: method });
+      expect(await captured.config.callbacks.signIn({ user: { email: "fixture@example.invalid" }, account: { provider: "google" }, profile: { email_verified: true } })).toBe(false);
+    }
+    expect(updateOne).not.toHaveBeenCalled();
+  });
+  it("allows verified Google accounts and records the method for legacy Google-only accounts", async () => {
+    const user = { email: "fixture@example.invalid" };
+    findOne.mockResolvedValueOnce({ _id: "fixture", role: "user", isEmailVerified: true, emailAuthMethod: "google" })
+      .mockResolvedValueOnce({ _id: "fixture", role: "user", isEmailVerified: true });
+    updateOne.mockResolvedValue({ matchedCount: 1 });
+    for (let i=0;i<2;i++) {
+      expect(await captured.config.callbacks.signIn({ user, account: { provider: "google" }, profile: { email_verified: true } })).toBe(true);
+    }
+    expect(updateOne).toHaveBeenCalledTimes(1);
+    expect(updateOne).toHaveBeenCalledWith(expect.objectContaining({ _id: "fixture", isEmailVerified: true }), { $set: { emailAuthMethod: "google" } });
+  });
+  it("does not override a concurrent password verification", async () => {
+    findOne.mockResolvedValue({ _id: "fixture", role: "user", isEmailVerified: false });
+    updateOne.mockResolvedValue({ matchedCount: 0 });
+    findById.mockResolvedValue({ _id: "fixture", role: "user", isEmailVerified: true, emailAuthMethod: "password" });
+    expect(await captured.config.callbacks.signIn({ user: { email: "fixture@example.invalid" }, account: { provider: "google" }, profile: { email_verified: true } })).toBe(false);
+  });
+
 });

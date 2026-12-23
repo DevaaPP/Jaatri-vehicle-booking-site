@@ -4,6 +4,9 @@ import { passwordPolicy } from "@/lib/passwordPolicy";
 describe("new password policy", () => {
   it("rejects short passwords and accepts a long passphrase without arbitrary character classes", () => {
     expect(passwordPolicy("short123!").valid).toBe(false);
+    expect(passwordPolicy("greenforest").valid).toBe(false);
+    expect(passwordPolicy("green forest").valid).toBe(true);
+    expect(passwordPolicy("password1234").valid).toBe(false);
     expect(passwordPolicy("a calm green garden").valid).toBe(true);
     expect(passwordPolicy("passwordpassword").valid).toBe(false);
     expect(passwordPolicy("aaaaaaaaaaaaaaaa").valid).toBe(false);

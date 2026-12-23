@@ -90,6 +90,8 @@ socketId:string | null
   /* ===== COMMON ===== */
 
   isEmailVerified: boolean;
+  // Original verified email sign-in method. Phone verification is independent.
+  emailAuthMethod?: "password" | "google";
   // Email registration challenges are independent of phone OTPs.
   emailRegistration?: {
     challengeId: string;
@@ -372,6 +374,8 @@ const UserSchema = new Schema<IUser>(
       type: Boolean,
       default: false,
     },
+
+    emailAuthMethod: { type: String, enum: ["password", "google"] },
 
     emailRegistration: {
       type: new Schema({

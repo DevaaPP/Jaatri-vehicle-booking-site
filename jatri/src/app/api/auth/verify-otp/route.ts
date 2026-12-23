@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
     // maximum across concurrent requests and Vercel instances.
     const now = new Date();
     const user = await User.findOneAndUpdate({
-      email, role: "user", isEmailVerified: { $ne: true },
+      email, role: "user", emailAuthMethod: { $ne: "google" }, isEmailVerified: { $ne: true },
       isMobileVerified: { $ne: true }, mobileNumber: { $in: [null, ""] },
       "emailRegistration.challengeId": body.challengeId,
       "emailRegistration.acceptedAt": { $type: "date" },
@@ -54,12 +54,12 @@ export async function POST(req: NextRequest) {
     // Atomically consume exactly the challenge matched above. A newer signup,
     // concurrent successful verification, or Google sign-in cannot be overwritten.
     const updated = await User.findOneAndUpdate({
-      _id: user._id, role: "user", isEmailVerified: { $ne: true },
+      _id: user._id, role: "user", emailAuthMethod: { $ne: "google" }, isEmailVerified: { $ne: true },
       isMobileVerified: { $ne: true }, mobileNumber: { $in: [null, ""] },
       "emailRegistration.hash": challenge.hash,
       "emailRegistration.expiresAt": { $gt: new Date() },
     }, {
-      $set: { isEmailVerified: true, password: challenge.passwordHash, name: challenge.name },
+      $set: { isEmailVerified: true, emailAuthMethod: "password", password: challenge.passwordHash, name: challenge.name },
       $unset: { emailRegistration: 1 },
     }, { returnDocument: "after" }).select("_id name email role");
     if (!updated) {
