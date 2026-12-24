@@ -984,7 +984,7 @@ export default function CheckoutContent() {
   // The booking review is not part of the active search screen. Keep form
   // state mounted in this component, but remove its controls from the DOM.
   if (showDriverSearch) {
-    return <main ref={requestMain} tabIndex={-1} className="min-h-[100dvh] bg-[var(--background)] text-[var(--text-primary)] px-3 sm:px-5 py-4 pb-[max(20px,env(safe-area-inset-bottom))]">
+    return <main ref={requestMain} tabIndex={-1} className="h-[100dvh] overflow-hidden bg-[var(--background)] text-[var(--text-primary)]">
       <DriverSearchRadar
         phase={status === "idle" ? "submitting" : status}
         countdown={dispatchAttempt ? countdown : undefined}
@@ -995,7 +995,7 @@ export default function CheckoutContent() {
         route={bookingId ? bookingRoute?.route : activeQuote?.routePreview}
         vehicle={vehicleLabel} fare={effectiveFare}
         scheduled={isScheduled}
-        canCancel={Boolean(bookingId) && status !== "idle"}
+        canCancel={Boolean(bookingId) && status !== "idle"} bookingId={bookingId}
         cancelling={cancelling} onCancel={handleCancelBooking} error={actionError}
       />
     </main>;
