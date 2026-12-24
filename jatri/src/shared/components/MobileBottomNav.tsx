@@ -12,14 +12,17 @@ import { isAccountDestination, showsMobileBottomNav } from "@/lib/accountNavigat
 import styles from "./mobile-bottom-nav.module.css";
 
 type Tab = { href: string; label: string; key: string; Icon: LucideIcon; active?: string[] };
+const homeTab: Tab = { href: "/", label: "Home", key: "home", Icon: House };
+const exploreTab: Tab = { href: "/explore", label: "Explore", key: "explore", Icon: Compass, active: ["/explore", "/fleet", "/search"] };
+const bookTab: Tab = { href: "/book?fresh=true", label: "Book", key: "book", Icon: Car };
 const riderTabs: Tab[] = [
-  { href: "/", label: "Home", key: "home", Icon: House },
-  { href: "/explore", label: "Explore", key: "explore", Icon: Compass, active: ["/explore", "/fleet", "/search"] },
-  { href: "/book?fresh=true", label: "Book", key: "book", Icon: Car },
+  homeTab,
+  exploreTab,
+  bookTab,
   { href: "/bookings", label: "Bookings", key: "bookings", Icon: CalendarDays },
   { href: "/account", label: "Account", key: "account", Icon: UserRound },
 ];
-const guestTabs = riderTabs.filter(({ key }) => key === "explore" || key === "book");
+const guestTabs: Tab[] = [homeTab, bookTab, exploreTab];
 const partnerTabs: Tab[] = [
   { href: "/partners/dashboard", label: "Dashboard", key: "dashboard", Icon: House, active: ["/partners/dashboard", "/partner/dashboard", "/partner"] },
   { href: "/partner/pending-requests", label: "Requests", key: "requests", Icon: ClipboardList },
@@ -47,7 +50,7 @@ export default function MobileBottomNav() {
       aria-label={partner ? "Partner mobile navigation" : "Mobile navigation"}
       className={`${styles.pill} fixed inset-x-2 z-40 mx-auto rounded-full border border-[var(--border-default)] px-2 py-1 text-[var(--text-primary)] md:hidden ${authenticated ? "max-w-lg" : "max-w-sm"}`}
     >
-      <div className={`mx-auto grid min-h-15 items-stretch gap-1 ${authenticated ? "grid-cols-5" : "grid-cols-2"}`}>
+      <div className={`mx-auto grid min-h-15 items-stretch gap-1 ${authenticated ? "grid-cols-5" : "grid-cols-3"}`}>
         {tabs.map(({ href, label, key, Icon, active }) => {
           const current = key === "account" ? isAccountDestination(pathname) : (active || [href]).includes(pathname);
           const bookAction = key === "book";

@@ -23,18 +23,20 @@ describe("mobile app navigation", () => {
     state.sessionUser = { role: "user" };
     state.reduxUser = null;
   });
-  it("shows exactly Explore and Book for unauthenticated visitors", () => {
+  it("shows Home, central Book and Explore for unauthenticated visitors", () => {
     state.status = "unauthenticated";
     state.sessionUser = null;
     const html = render("/");
-    expect([...html.matchAll(/<a[^>]*href="([^"]+)"/g)].map(match => match[1])).toEqual(["/explore", "/book?fresh=true"]);
-    expect(html).toContain("grid-cols-2");
+    expect([...html.matchAll(/<a[^>]*href="([^"]+)"/g)].map(match => match[1])).toEqual(["/", "/book?fresh=true", "/explore"]);
+    expect(html).toContain("grid-cols-3");
     expect(html).toContain("rounded-full");
     expect(html).toContain("h-[var(--mobile-tab-bar-clearance)]");
     expect(link(html, "/explore")).toContain("focus-visible:outline-2");
     expect(link(html, "/explore")).toContain("text-[var(--text-primary)]");
     expect(link(html, "/explore")).not.toContain("text-[var(--text-muted)]");
     expect(link(html, "/book?fresh=true")).toContain("action-bg");
+    expect(link(html, "/book?fresh=true")).toContain("size-11");
+    expect(link(html, "/")).toContain('aria-current="page"');
     expect(link(render("/fleet"), "/explore")).toContain('aria-current="location"');
   });
   it("does not expose previous account or driver tabs while signing out or loading", () => {
@@ -43,7 +45,7 @@ describe("mobile app navigation", () => {
       state.status = status;
       state.sessionUser = status === "loading" ? { role: "vendor" } : null;
       const html = render("/partner/pending-requests");
-      expect([...html.matchAll(/<a[^>]*href="([^"]+)"/g)].map(match => match[1])).toEqual(["/explore", "/book?fresh=true"]);
+      expect([...html.matchAll(/<a[^>]*href="([^"]+)"/g)].map(match => match[1])).toEqual(["/", "/book?fresh=true", "/explore"]);
       expect(html).not.toContain("Partner mobile navigation");
     }
   });
