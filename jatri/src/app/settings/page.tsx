@@ -144,7 +144,7 @@ export default function SettingsPage() {
     }
     if (kind === "home") setHomeAddress(address);
     else setWorkAddress(address);
-    const label = kind === "home" ? "Home" : "Work";
+    const label = kind === "home" ? "Home" : t("settingsScreen.work", "Work");
     setSavedNotice(address ? `${label} address saved on this device.` : `${label} address cleared on this device.`);
     setActiveModal(null);
   };
@@ -265,14 +265,14 @@ export default function SettingsPage() {
 
       <main tabIndex={-1} className="relative z-10 mx-auto w-full max-w-[56rem] flex-1 px-4 pb-16 pt-24 sm:px-7 sm:pt-28">
         <RiderPageHead accountContext
-          title="Settings"
-          description="Manage appearance, language, accessibility, trip defaults, notifications and privacy."
+          title={t("accountHub.settings", "Settings")}
+          description={t("settingsScreen.description", "Manage appearance, language, accessibility, trip defaults, notifications and privacy.")}
         />
 
         <p role="status" className={savedNotice ? "mb-4 rounded-[8px] bg-[var(--surface-subtle)] p-3 text-sm font-medium" : "sr-only"}>{savedNotice}</p>
 
         <section id="saved-places" aria-labelledby="saved-places-title" className="mb-7 scroll-mt-28">
-          <h2 id="saved-places-title" className="mb-2 px-1 text-sm font-semibold">Saved places</h2>
+          <h2 id="saved-places-title" className="mb-2 px-1 text-sm font-semibold">{t("settingsScreen.savedPlaces", "Saved places")}</h2>
           <div className="divide-y divide-[var(--border-default)] overflow-hidden rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)]">
             <SettingRow
               icon={HomeIcon}
@@ -282,13 +282,13 @@ export default function SettingsPage() {
             />
             <SettingRow
               icon={Briefcase}
-              title="Work"
+              title={t("settingsScreen.work", "Work")}
               subtitle={workAddress || "Add work"}
               onClick={() => { setPlaceError(""); setSavedNotice(""); setActiveModal("work"); }}
             />
             <SettingRow
               icon={Star}
-              title="Saved places"
+              title={t("settingsScreen.savedPlaces", "Saved places")}
               subtitle={savedPlaces.length > 0 ? `${savedPlaces.length} custom places saved` : "Manage quick-access destinations"}
               onClick={() => { setPlaceError(""); setSavedNotice(""); setActiveModal("savedPlaces"); }}
             />
@@ -296,11 +296,11 @@ export default function SettingsPage() {
         </section>
 
         <section id="app-display" aria-labelledby="app-display-title" className="mb-7 scroll-mt-28">
-          <h2 id="app-display-title" className="mb-2 px-1 text-sm font-semibold">Display and language</h2>
+          <h2 id="app-display-title" className="mb-2 px-1 text-sm font-semibold">{t("settingsScreen.displayLanguage", "Display and language")}</h2>
           <div className="divide-y divide-[var(--border-default)] overflow-hidden rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)]">
             <SettingRow
               icon={SunMoon}
-              title="Appearance"
+              title={t("settingsScreen.appearance", "Appearance")}
               subtitle={getAppearanceSubtitle()}
               onClick={() => setActiveModal("appearance")}
             />
@@ -312,7 +312,7 @@ export default function SettingsPage() {
             />
             <SettingRow
               icon={Eye}
-              title="Accessibility"
+              title={t("settingsScreen.accessibility", "Accessibility")}
               subtitle="Manage your accessibility settings"
               onClick={() => setActiveModal("accessibility")}
             />
@@ -320,11 +320,11 @@ export default function SettingsPage() {
         </section>
 
         <section id="privacy-notifications" aria-labelledby="privacy-notifications-title" className="mb-7 scroll-mt-28">
-          <h2 id="privacy-notifications-title" className="mb-2 px-1 text-sm font-semibold">Privacy and notifications</h2>
+          <h2 id="privacy-notifications-title" className="mb-2 px-1 text-sm font-semibold">{t("settingsScreen.privacyNotifications", "Privacy and notifications")}</h2>
           <div className="divide-y divide-[var(--border-default)] overflow-hidden rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)]">
             <SettingRow
               icon={Lock}
-              title="Privacy"
+              title={t("accountHub.privacy", "Privacy")}
               subtitle="Manage the data you share with us"
               onClick={() => setActiveModal("privacy")}
             />
@@ -333,7 +333,7 @@ export default function SettingsPage() {
                 <Bell size={17} />
               </span>
               <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-semibold leading-tight">Trip notifications</h3>
+                <h3 className="text-sm font-semibold leading-tight">{t("settingsScreen.tripNotifications", "Trip notifications")}</h3>
                 <p id="trip-notifications-description" className="mt-0.5 text-xs leading-relaxed text-[var(--text-secondary)]">
                   {!mounted ? "Checking availability…"
                     : !isSupported ? "Push alerts aren’t available in this browser."
@@ -345,7 +345,7 @@ export default function SettingsPage() {
                 </p>
               </div>
               <GlidingSwitch
-                aria-label="Push alerts for trips"
+                aria-label={t("settingsScreen.pushAlerts", "Push alerts for trips")}
                 aria-describedby="trip-notifications-description"
                 aria-busy={pushLoading || undefined}
                 checked={isSubscribed}
@@ -362,7 +362,7 @@ export default function SettingsPage() {
             </div>
             <SettingRow
               icon={Smartphone}
-              title="Communication"
+              title={t("settingsScreen.communication", "Communication")}
               subtitle="Manage WhatsApp and SMS preferences"
               onClick={() => setActiveModal("communication")}
             />
@@ -379,7 +379,7 @@ export default function SettingsPage() {
             {/* Tip automatically */}
             <SettingRow
               icon={HeartHandshake}
-              title="Tip automatically"
+              title={t("settingsScreen.autoTip", "Tip automatically")}
               subtitle={defaultTip > 0 ? `₹${defaultTip} added to every ride` : "Set a default tip amount for every trip"}
               onClick={() => setActiveModal("tip")}
             />
@@ -387,7 +387,7 @@ export default function SettingsPage() {
             {/* Default payment */}
             <SettingRow
               icon={CreditCard}
-              title="Default payment method"
+              title={t("settingsScreen.defaultPayment", "Default payment method")}
               subtitle={
                 defaultPayment === "wallet"
                   ? "Jaatri Wallet Balance"

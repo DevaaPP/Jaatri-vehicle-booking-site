@@ -184,3 +184,15 @@ it("commits a captured coupon order once and retains pre-discount legacy driver 
     gatewayCaptures.delete(paymentId);
   }
 });
+
+it("persists a rider cancellation receipt while excluding it from ordinary booking reads", async () => {
+  const driver = await makeDriver();
+  const ride = await makeRide(driver, 200, "completed");
+  const receipt = { cancellationFee: 28, walletDeducted: 10, refundAmount: 0, outstandingAccrued: 18, confirmedAt: new Date() };
+  const write = await Booking.updateOne({ _id: ride._id }, { $set: { status: "cancelled", cancellationReceipt: receipt } });
+  expect(write.matchedCount).toBe(1);
+  expect((await Booking.findById(ride._id).lean())?.cancellationReceipt).toBeUndefined();
+  const authorized = await Booking.findOne({ _id: ride._id, user: ride.user, status: "cancelled" }).select("+cancellationReceipt").lean();
+  expect(authorized?.cancellationReceipt).toMatchObject(receipt);
+  expect(await Booking.findOne({ _id: ride._id, user: new Types.ObjectId(), status: "cancelled" }).select("+cancellationReceipt")).toBeNull();
+});

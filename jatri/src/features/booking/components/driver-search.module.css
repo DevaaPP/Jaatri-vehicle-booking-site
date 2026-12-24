@@ -30,6 +30,9 @@
   box-shadow: 0 -8px 30px rgb(0 0 0 / 14%);
   min-height: 0;
 }
+@media (max-width: 767px) {
+  .sheet:has(details[open]) { height: min(64dvh, 570px); }
+}
 .header {
   display: flex;
   align-items: center;

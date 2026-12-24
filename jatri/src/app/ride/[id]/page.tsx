@@ -24,6 +24,7 @@ import { getMinDistanceToPolyline, haversineKm } from "@/lib/routeUtils";
 import { useTranslation } from "@/context/LanguageContext";
 import RideCompletedView from "@/features/rides/components/RideCompletedView";
 import RideFailedView from "@/features/rides/components/RideFailedView";
+import { parseCancellationReceipt, type CancellationReceipt } from "@/lib/cancellationReceipt";
 import { Call112, EmergencySosDialog, SosStatus, emergencyAction, recordRideSos } from "@/features/rides/components/EmergencySos";
 import { loadRazorpayScript } from "@/lib/loadRazorpay";
 
@@ -160,6 +161,7 @@ export default function RidePage() {
   const [loading,          setLoading]          = useState(true);
   const [error,            setError]            = useState<string | null>(null);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const [cancellationReceipt, setCancellationReceipt] = useState<CancellationReceipt | null>(null);
   const [showCancelError, setShowCancelError] = useState<string | null>(null);
   const cancellationQuoteSequence = useRef(0);
   const [selectedReason, setSelectedReason] = useState<string>("");
@@ -800,7 +802,8 @@ export default function RidePage() {
         }),
       });
       const data = await res.json();
-      if (res.ok) {
+      if (res.ok && data.success && (!data.alreadyCancelled || data.status === "cancelled")) {
+        setCancellationReceipt(parseCancellationReceipt(data.receipt));
         setShowCancelConfirm(false);
         setBooking(prev =>
           prev
@@ -900,6 +903,7 @@ export default function RidePage() {
         status={status}
         label={cfg.label}
         sublabel={cfg.sublabel}
+        initialReceipt={cancellationReceipt}
       />
     );
   }

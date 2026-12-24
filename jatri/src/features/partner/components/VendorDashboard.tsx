@@ -1293,11 +1293,11 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
               <input ref={photoInputRef} type="file" accept="image/*" capture="user" className="hidden" onChange={handleProfilePhotoUpload} />
             </div>
             <div className="min-w-0">
-              <h1 className="break-words text-xl font-bold leading-snug tracking-tight sm:text-2xl">{userData?.name || "Driver workspace"}</h1>
-              <p className="mt-0.5 text-sm text-[var(--text-secondary)]">Driver workspace</p>
+              <h1 className="break-words text-xl font-bold leading-snug tracking-tight sm:text-2xl">{userData?.name || t("driverHome.workspace", "Driver workspace")}</h1>
+              <p className="mt-0.5 text-sm text-[var(--text-secondary)]">{t("driverHome.workspace", "Driver workspace")}</p>
             </div>
           </div>
-          <Link href="/help/requests" aria-label="Driver help centre" className="grid size-12 shrink-0 place-items-center rounded-xl bg-[var(--surface-raised)] text-[var(--accent-ink)] hover:bg-[var(--surface-subtle)]"><Headphones size={23} aria-hidden="true" /></Link>
+          <Link href="/help/requests" aria-label={t("driverHome.help", "Driver help centre")} className="grid size-12 shrink-0 place-items-center rounded-xl bg-[var(--surface-raised)] text-[var(--accent-ink)] hover:bg-[var(--surface-subtle)]"><Headphones size={23} aria-hidden="true" /></Link>
         </header>
 
         <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] lg:items-start">
@@ -1310,7 +1310,7 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
                 <h2 id="driver-attention-title" className="flex items-center gap-2 font-bold"><AlertTriangle size={20} className="shrink-0 text-[var(--accent-vermilion)]" aria-hidden="true" /> Action required</h2>
                 <div className="mt-2 divide-y divide-[var(--border-subtle)]">
                   {accountRestricted && <div className="py-3"><p className="font-semibold">Account restricted or pending review</p><p className="mt-1 text-sm text-[var(--text-secondary)]">Contact support to check your eligibility.</p><Link href="/help/requests" className="inline-flex min-h-11 items-center text-sm font-semibold underline">Contact driver support</Link></div>}
-                  {!profilePicture && dutyStatus === "ready" && <div className="py-3"><p className="font-semibold">Driver photo required</p><p className="mt-1 text-sm text-[var(--text-secondary)]">Upload a clear photo before going online.</p><button type="button" disabled={uploadingPhoto} onClick={() => photoInputRef.current?.click()} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--accent-ink)] underline disabled:opacity-60"><Camera size={17} aria-hidden="true" />{uploadingPhoto ? "Uploading…" : "Upload driver photo"}</button></div>}
+                  {!profilePicture && dutyStatus === "ready" && <div className="py-3"><p className="font-semibold">Driver photo required</p><p className="mt-1 text-sm text-[var(--text-secondary)]">Upload a clear photo before going online.</p><button type="button" disabled={uploadingPhoto} onClick={() => photoInputRef.current?.click()} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--accent-ink)] underline disabled:opacity-60"><Camera size={17} aria-hidden="true" />{uploadingPhoto ? t("driverHome.uploading", "Uploading…") : "Upload driver photo"}</button></div>}
                   {isDebtBlocked && <div className="py-3"><p className="font-semibold">Platform dues limit reached</p><p className="mt-1 text-sm text-[var(--text-secondary)]">{rupees(platformDues)} outstanding · limit {rupees(maxAllowedPlatformDues)}. Settle dues in Wallet to resume dispatch.</p><Link href="/partner/wallet" className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-[var(--accent-ink)] underline"><WalletIcon size={17} aria-hidden="true" /> Settle dues</Link></div>}
                   {cooldownActive && <div className="py-3"><p className="font-semibold">Dispatch on cooldown</p><p className="mt-1 text-sm text-[var(--text-secondary)]">Until {new Date(cooldownUntil).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })} IST.</p></div>}
                   {criticalExpiry && expiryAlerts.length === 0 && <div className="py-3"><p className="font-semibold">Document renewal required</p><Link href="/partner/onboard/documents" className="inline-flex min-h-11 items-center text-sm font-semibold underline">Review documents</Link></div>}
@@ -1369,7 +1369,7 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
                     <p className="flex min-w-0 items-start gap-2"><span aria-hidden="true" className="mt-1.5 size-2.5 shrink-0 rounded-sm border-2 border-[var(--accent-ink)]" /><span className="min-w-0 break-words font-medium">{trip.dropAddress || "Drop-off unavailable"}</span></p>
                   </div>
                   {trip.status === "cancelled" && trip.cancellationReason && <p className="mt-2 text-xs text-[var(--text-secondary)]">Cancelled: {trip.cancellationReason}</p>}
-                  <p className="mt-1 text-xs text-[var(--text-secondary)]">{trip.status === "completed" ? "Driver share" : "Trip record"} · {finiteFare(trip.fare) ? `Fare ${rupees(trip.fare)}` : "Fare unavailable"}</p>
+                  <p className="mt-1 text-xs text-[var(--text-secondary)]">{trip.status === "completed" ? t("driverHome.driverShare", "Driver share") : "Trip record"} · {finiteFare(trip.fare) ? `Fare ${rupees(trip.fare)}` : "Fare unavailable"}</p>
                 </div>
               ))}
             </div>
@@ -1377,30 +1377,30 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
         </section>
 
         <section aria-labelledby="driver-tools-heading" className="space-y-2.5">
-          <h2 id="driver-tools-heading" className="px-1 text-lg font-bold tracking-tight">Manage your drive</h2>
+          <h2 id="driver-tools-heading" className="px-1 text-lg font-bold tracking-tight">{t("driverHome.manageDrive", "Manage your drive")}</h2>
           <button type="button" onClick={() => setShowPricing(true)} className="flex min-h-16 w-full min-w-0 items-center gap-3 rounded-xl bg-[var(--surface-raised)] p-3.5 text-left hover:bg-[var(--surface-subtle)]">
             <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-[var(--surface-subtle)] text-[var(--accent-ink)]">
               {pricing?.imageUrl ? <img src={pricing.imageUrl} alt="" className="size-full object-cover" /> : vType === "bike" || vType === "scooty" ? <Bike size={24} aria-hidden="true" /> : vType === "loading" || vType === "truck" ? <Truck size={24} aria-hidden="true" /> : <Car size={24} aria-hidden="true" />}
             </span>
-            <span className="min-w-0 flex-1"><span className="block font-semibold">Vehicle &amp; pricing</span><span className="mt-1 block break-words text-sm text-[var(--text-secondary)] capitalize">{vType || "Vehicle type unavailable"} · {pricing?.status ? pricing.status : "Review status unavailable"}</span></span>
+            <span className="min-w-0 flex-1"><span className="block font-semibold">{t("driverHome.vehiclePricing", "Vehicle & pricing")}</span><span className="mt-1 block break-words text-sm text-[var(--text-secondary)] capitalize">{vType || t("driverHome.vehicleUnavailable", "Vehicle type unavailable")} · {pricing?.status ? pricing.status : t("driverHome.reviewUnavailable", "Review status unavailable")}</span></span>
             <ChevronRight size={20} aria-hidden="true" className="shrink-0 text-[var(--text-muted)]" />
           </button>
-          <DriverDisclosure title="Fare rates" description="See the configured vehicle fare schedule" icon={IndianRupee}>
+          <DriverDisclosure title={t("driverHome.rates", "Fare rates")} description={t("driverHome.ratesDetail", "See the configured vehicle fare schedule")} icon={IndianRupee}>
             {cfg ? <dl className="grid grid-cols-2 gap-3 text-sm">
               <div><dt className="text-[var(--text-secondary)]">Base fare (first {cfg.baseIncludedKm} km)</dt><dd className="font-semibold">{rupees(cfg.baseFare)}</dd></div>
-              <div><dt className="text-[var(--text-secondary)]">Extra distance</dt><dd className="font-semibold">{rupees(cfg.pricePerKm)}/km</dd></div>
-              <div><dt className="text-[var(--text-secondary)]">Travel time</dt><dd className="font-semibold">{rupees(cfg.durationRatePerMinute)}/min</dd></div>
-              <div><dt className="text-[var(--text-secondary)]">Demand multiplier</dt><dd className="font-semibold">{cfg.multiplier}×</dd></div>
-            </dl> : <p className="text-sm text-[var(--text-secondary)]">Rate schedule not available. Review the quoted driver share on each ride offer.</p>}
+              <div><dt className="text-[var(--text-secondary)]">{t("driverHome.extraDistance", "Extra distance")}</dt><dd className="font-semibold">{rupees(cfg.pricePerKm)}/km</dd></div>
+              <div><dt className="text-[var(--text-secondary)]">{t("driverHome.travelTime", "Travel time")}</dt><dd className="font-semibold">{rupees(cfg.durationRatePerMinute)}/min</dd></div>
+              <div><dt className="text-[var(--text-secondary)]">{t("driverHome.multiplier", "Demand multiplier")}</dt><dd className="font-semibold">{cfg.multiplier}×</dd></div>
+            </dl> : <p className="text-sm text-[var(--text-secondary)]">{t("driverHome.noRates", "Rate schedule not available. Review the quoted driver share on each ride offer.")}</p>}
           </DriverDisclosure>
-          <DriverDisclosure title="Earnings trends" description="Review your last 7 days" icon={ChartNoAxesColumn}><PartnerEarningsChart /></DriverDisclosure>
-          <DriverDisclosure title="Weekly incentives" description="Check your eligible rewards" icon={Trophy}><DriverWeeklyIncentiveCard /></DriverDisclosure>
-          <DriverDisclosure title="Passenger preferences" description="Manage eligible passenger matching" icon={Shield}><DriverPassengerPreferenceCard /></DriverDisclosure>
-          <DriverDisclosure title="Driver photo &amp; documents" description="Update your verification information" icon={FileText}>
+          <DriverDisclosure title={t("driverHome.earningsTrends", "Earnings trends")} description={t("driverHome.lastSeven", "Review your last 7 days")} icon={ChartNoAxesColumn}><PartnerEarningsChart /></DriverDisclosure>
+          <DriverDisclosure title={t("driverHome.incentives", "Weekly incentives")} description={t("driverHome.incentiveDetail", "Check your eligible rewards")} icon={Trophy}><DriverWeeklyIncentiveCard /></DriverDisclosure>
+          <DriverDisclosure title={t("driverHome.preferences", "Passenger preferences")} description={t("driverHome.preferencesDetail", "Manage eligible passenger matching")} icon={Shield}><DriverPassengerPreferenceCard /></DriverDisclosure>
+          <DriverDisclosure title={t("driverHome.documents", "Driver photo & documents")} description={t("driverHome.documentsDetail", "Update your verification information")} icon={FileText}>
             <div className="flex flex-wrap gap-2">
-              <button type="button" disabled={uploadingPhoto} onClick={() => photoInputRef.current?.click()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--surface-subtle)] px-4 text-sm font-semibold disabled:opacity-60"><Camera size={17} aria-hidden="true" /> {uploadingPhoto ? "Uploading…" : "Update photo"}</button>
-              <Link href="/partner/onboard/documents" className="inline-flex min-h-11 items-center rounded-xl bg-[var(--surface-subtle)] px-4 text-sm font-semibold">Manage documents</Link>
-              <Link href="/partner/onboard/bank" className="inline-flex min-h-11 items-center rounded-xl bg-[var(--surface-subtle)] px-4 text-sm font-semibold">Bank details</Link>
+              <button type="button" disabled={uploadingPhoto} onClick={() => photoInputRef.current?.click()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--surface-subtle)] px-4 text-sm font-semibold disabled:opacity-60"><Camera size={17} aria-hidden="true" /> {uploadingPhoto ? t("driverHome.uploading", "Uploading…") : t("driverHome.updatePhoto", "Update photo")}</button>
+              <Link href="/partner/onboard/documents" className="inline-flex min-h-11 items-center rounded-xl bg-[var(--surface-subtle)] px-4 text-sm font-semibold">{t("driverHome.manageDocuments", "Manage documents")}</Link>
+              <Link href="/partner/onboard/bank" className="inline-flex min-h-11 items-center rounded-xl bg-[var(--surface-subtle)] px-4 text-sm font-semibold">{t("driverHome.bankDetails", "Bank details")}</Link>
             </div>
           </DriverDisclosure>
         </section>
@@ -1429,7 +1429,7 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
                   </div>
                 </div>
 
-                <p className="sr-only" role="status">{requestCountdown <= 5 && requestCountdown > 0 ? "Offer expires soon." : ""}</p>
+                <p className="sr-only" role="status">{requestCountdown <= 5 && requestCountdown > 0 ? t("driverHome.offerExpires", "Offer expires soon.") : ""}</p>
                 {/* Ride Details */}
                 <div className="space-y-4 p-4 sm:p-6">
 
@@ -1472,13 +1472,13 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
                 </div>
 
                 {h3Deadline !== null && requestCountdown === 0 && !processingAction && <div className="mx-6 mb-3 text-sm">
-                  <p role="status">This offer has expired.</p>
-                  <button type="button" className="min-h-11 font-semibold underline" onClick={() => setPendingRequest(null)}>Dismiss expired offer</button>
+                  <p role="status">{t("driverHome.offerExpired", "This offer has expired.")}</p>
+                  <button type="button" className="min-h-11 font-semibold underline" onClick={() => setPendingRequest(null)}>{t("driverHome.dismissOffer", "Dismiss expired offer")}</button>
                 </div>}
                 {requestError && <div className="mx-6 mb-3 rounded-[8px] bg-[var(--surface-subtle)] p-3 text-sm">
                   <p role="alert">{requestError}</p>
-                  <button type="button" onClick={() => router.push("/partner/active-ride")} className="min-h-11 font-semibold underline">Check active ride</button>
-                  {requestCountdown === 0 && <button type="button" onClick={() => setPendingRequest(null)} className="ml-3 min-h-11 font-semibold underline">Close offer</button>}
+                  <button type="button" onClick={() => router.push("/partner/active-ride")} className="min-h-11 font-semibold underline">{t("driverHome.checkActive", "Check active ride")}</button>
+                  {requestCountdown === 0 && <button type="button" onClick={() => setPendingRequest(null)} className="ml-3 min-h-11 font-semibold underline">{t("driverHome.closeOffer", "Close offer")}</button>}
                 </div>}
                 {/* Actions */}
                 <div className="px-4 pb-5 pt-2 border-t border-[var(--border-default)] flex gap-3">
@@ -1488,7 +1488,7 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
                     className="min-h-11 flex-1 border border-[var(--border-default)] bg-[var(--surface-subtle)] hover:bg-[#e4eeeb] dark:hover:bg-[#2b4160] text-[var(--text-primary)] py-3 rounded-[8px] text-xs font-bold active:scale-[0.98] transition-all disabled:opacity-40 cursor-pointer "
                   >
                     {processingAction === "reject" ? (
-                      <span role="status">Declining…</span>
+                      <span role="status">{t("driverHome.declining", "Declining…")}</span>
                     ) : (
                       t("driver.reject", "Decline")
                     )}
@@ -1499,7 +1499,7 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
                     className="flex-1 bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] min-h-[48px] py-3.5 rounded-[8px] text-xs sm:text-sm font-bold active:scale-[0.98] transition-all disabled:opacity-40 cursor-pointer"
                   >
                     {processingAction === "accept" ? (
-                      <span role="status">Accepting…</span>
+                      <span role="status">{t("driverHome.accepting", "Accepting…")}</span>
                     ) : (
                       t("driver.acceptRide", "Accept Ride")
                     )}

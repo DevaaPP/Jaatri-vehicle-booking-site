@@ -20,6 +20,10 @@ import {
   MapPin,
 } from "lucide-react";
 import { PublicHeading, PublicPage } from "@/shared/components/public/PublicPage";
+import PopularDestinationCards from "@/shared/components/PopularDestinationCards";
+import destinationStyles from "@/shared/components/popular-destinations.module.css";
+import { LocalizedText, useTranslation } from "@/context/LanguageContext";
+import { POPULAR_DESTINATIONS, destinationBookingHref } from "@/lib/popularDestinations";
 import styles from "@/shared/components/public/public-page.module.css";
 
 interface ServiceCardItem {
@@ -33,7 +37,8 @@ interface ServiceCardItem {
 }
 
 const KAZIRANGA = "Kaziranga National Park, Assam";
-const KAZIRANGA_BOOKING = `/book?drop=${encodeURIComponent(KAZIRANGA)}&dropLat=26.5775&dropLng=93.1711&category=cars&service=outstation&fresh=true`;
+const kaziranga = POPULAR_DESTINATIONS.find((destination) => destination.id === "kaziranga")!;
+const KAZIRANGA_BOOKING = `${destinationBookingHref(KAZIRANGA, kaziranga.lat, kaziranga.lng)}&service=outstation`;
 
 const EXPLORE_SERVICES: ServiceCardItem[] = [
   {
@@ -94,6 +99,7 @@ type Suggestion = { place_id?: string; title?: string; name?: string; descriptio
 
 export default function ExplorePage() {
   const router = useRouter();
+  const { t } = useTranslation();
 
   const [query, setQuery] = useState("");
   const [isLocating, setIsLocating] = useState(false);
@@ -101,8 +107,8 @@ export default function ExplorePage() {
   const [isSearching, setIsSearching] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const [activeSuggestion, setActiveSuggestion] = useState(-1);
-  const [searchMessage, setSearchMessage] = useState("");
-  const [locationMessage, setLocationMessage] = useState("");
+  const [searchMessage, setSearchMessage] = useState<"none" | "found" | "empty" | "unavailable">("none");
+  const [locationMessage, setLocationMessage] = useState<"none" | "unavailable" | "denied">("none");
   const [isOpening, startOpening] = useTransition();
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const activeOption = useRef<HTMLLIElement>(null);
@@ -112,7 +118,7 @@ export default function ExplorePage() {
     setShowDropdown(false);
     setActiveSuggestion(-1);
     setIsSearching(false);
-    setSearchMessage("");
+    setSearchMessage("none");
   }
 
   useEffect(() => {
@@ -147,13 +153,11 @@ export default function ExplorePage() {
         if (!res.ok || !Array.isArray(data?.predictions)) throw new Error();
         const matches = data.predictions.filter((item: Suggestion) => item?.title || item?.name || item?.description).slice(0, 6);
         setSuggestions(matches);
-        setSearchMessage(matches.length
-          ? `${matches.length} suggested ${matches.length === 1 ? "destination" : "destinations"}. Use arrow keys to browse.`
-          : "No suggestions found. Try a nearby landmark or continue with your entry.");
+        setSearchMessage(matches.length ? "found" : "empty");
       } catch {
         if (!controller.signal.aborted) {
           setSuggestions([]);
-          setSearchMessage("Suggestions are unavailable. You can still continue with your entry.");
+          setSearchMessage("unavailable");
         }
       } finally {
         if (!controller.signal.aborted) setIsSearching(false);
@@ -174,9 +178,9 @@ export default function ExplorePage() {
   function handleCurrentLocationClick() {
     if (isLocating || isOpening) return;
     closeSuggestions();
-    setLocationMessage("");
+    setLocationMessage("none");
     if (!navigator.geolocation) {
-      setLocationMessage("Current location is unavailable. Find rides to enter your pickup manually.");
+      setLocationMessage("unavailable");
       return;
     }
 
@@ -192,7 +196,7 @@ export default function ExplorePage() {
       },
       () => {
         setIsLocating(false);
-        setLocationMessage("We couldn’t access your current location. Find rides to enter your pickup manually.");
+        setLocationMessage("denied");
       },
       { enableHighAccuracy: true, timeout: 8000 },
     );
@@ -215,17 +219,35 @@ export default function ExplorePage() {
     openPlanner(query.trim() ? { drop: query.trim() } : {});
   }
 
+  const destinationStatus = searchMessage === "found"
+    ? (suggestions.length === 1
+      ? t("exploreDestinations.suggestionOne", "{count} suggested destination. Use arrow keys to browse.")
+      : t("exploreDestinations.suggestionMany", "{count} suggested destinations. Use arrow keys to browse.")).replace("{count}", String(suggestions.length))
+    : searchMessage === "empty"
+      ? t("exploreDestinations.noSuggestions", "No suggestions found. Try a nearby landmark or continue with your entry.")
+      : searchMessage === "unavailable"
+        ? t("exploreDestinations.suggestionsUnavailable", "Suggestions are unavailable. You can still continue with your entry.")
+        : "";
+  const locationStatus = locationMessage === "unavailable"
+    ? t("exploreDestinations.locationUnavailable", "Current location is unavailable. Find rides to enter your pickup manually.")
+    : locationMessage === "denied"
+      ? t("exploreDestinations.locationDenied", "We couldn’t access your current location. Find rides to enter your pickup manually.")
+      : "";
+
   return (
     <PublicPage>
-      <PublicHeading label="Explore / Assam" title="Where are you headed?">
-        A quick errand in Guwahati, a lift to the airport, or a weekend away. Find a ride for the day you have planned.
+      <PublicHeading
+        label={t("exploreDestinations.eyebrow", "Explore / Assam")}
+        title={<LocalizedText id="exploreDestinations.heading" fallback="Where are you headed?" />}
+      >
+        <LocalizedText id="exploreDestinations.intro" fallback="A quick errand in Guwahati, a lift to the airport, or a weekend away. Find a ride for the day you have planned." />
       </PublicHeading>
 
       <div className={styles.serviceSearch} ref={searchContainerRef} onBlur={(event) => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) closeSuggestions();
       }}>
-        <label className={styles.searchLabel} htmlFor="explore-destination">Destination</label>
-        <form onSubmit={handleSearchSubmit} className={styles.searchForm} role="search" aria-label="Find a destination">
+        <label className={styles.searchLabel} htmlFor="explore-destination"><LocalizedText id="exploreDestinations.destination" fallback="Destination" /></label>
+        <form onSubmit={handleSearchSubmit} className={styles.searchForm} role="search" aria-label={t("exploreDestinations.findDestination", "Find a destination")}>
           <Search size={20} aria-hidden="true" />
           <input
             id="explore-destination"
@@ -237,11 +259,11 @@ export default function ExplorePage() {
             aria-activedescendant={dropdownOpen && activeSuggestion >= 0 ? `explore-option-${activeSuggestion}` : undefined}
             onChange={(e) => {
               const value = e.target.value;
-              setLocationMessage("");
+              setLocationMessage("none");
               setQuery(value);
               setSuggestions([]);
               setActiveSuggestion(-1);
-              setSearchMessage("");
+              setSearchMessage("none");
               setIsSearching(value.trim().length >= 2);
               setShowDropdown(value.trim().length >= 2);
             }}
@@ -264,21 +286,21 @@ export default function ExplorePage() {
                 handleSelectSuggestion(suggestions[activeSuggestion]);
               }
             }}
-            placeholder="Enter a destination"
+            placeholder={t("exploreDestinations.placeholder", "Enter a destination")}
             autoComplete="off"
             readOnly={isLocating || isOpening}
           />
-          <button type="button" className={styles.iconButton} onClick={handleCurrentLocationClick} aria-disabled={isLocating || isOpening} aria-label="Use current location as pickup" title="Use current location as pickup">
+          <button type="button" className={styles.iconButton} onClick={handleCurrentLocationClick} aria-disabled={isLocating || isOpening} aria-label={t("exploreDestinations.useLocation", "Use current location as pickup")} title={t("exploreDestinations.useLocation", "Use current location as pickup")}>
             {isLocating ? <Loader2 size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <LocateFixed size={18} aria-hidden="true" />}
           </button>
-          <button type="submit" className={styles.action} aria-disabled={isLocating || isOpening}>{isOpening ? "Opening trip planner…" : "Find rides"}</button>
+          <button type="submit" className={styles.action} aria-disabled={isLocating || isOpening}>{isOpening ? t("exploreDestinations.opening", "Opening trip planner…") : t("exploreDestinations.findRides", "Find rides")}</button>
         </form>
         <p className={styles.searchFeedback} role="status">
-          {isOpening ? "Opening the trip planner." : isLocating ? "Finding your current location…" : locationMessage || (isSearching ? "Looking for destinations…" : searchMessage)}
+          {isOpening ? t("exploreDestinations.openingStatus", "Opening the trip planner.") : isLocating ? t("exploreDestinations.locating", "Finding your current location…") : locationStatus || (isSearching ? t("exploreDestinations.searching", "Looking for destinations…") : destinationStatus)}
         </p>
         {dropdownOpen && (
           <div className={styles.searchList}>
-            <ul id="explore-suggestions" role="listbox" aria-label="Suggested destinations">
+            <ul id="explore-suggestions" role="listbox" aria-label={t("exploreDestinations.suggestedDestinations", "Suggested destinations")}>
               {suggestions.map((item, idx) => (
                 <li
                   ref={idx === activeSuggestion ? activeOption : undefined}
@@ -302,7 +324,23 @@ export default function ExplorePage() {
         )}
       </div>
 
-      <section aria-label="Ride options" className={styles.cardGrid}>
+      <section className={destinationStyles.section} aria-labelledby="explore-popular-destinations">
+        <h2 id="explore-popular-destinations" className={styles.sectionTitle}>
+          <LocalizedText id="exploreDestinations.popular" fallback="Popular destinations" />
+        </h2>
+        <p className={styles.sectionNote}>
+          <LocalizedText id="exploreDestinations.choosePlace" fallback="Choose a destination to plan your ride." />
+        </p>
+        <div className={destinationStyles.sectionCards}>
+          <PopularDestinationCards explore />
+        </div>
+      </section>
+
+      <section aria-labelledby="explore-ride-options">
+        <h2 id="explore-ride-options" className={`${styles.sectionTitle} ${destinationStyles.optionsTitle}`}>
+          <LocalizedText id="exploreDestinations.rideOptions" fallback="Ride options" />
+        </h2>
+        <div className={styles.cardGrid}>
         {EXPLORE_SERVICES.map((service, index) => (
           <Link href={service.route} key={service.id} className={styles.card}>
             <div className={service.vehicleArt ? `${styles.studioTile} ${styles.serviceStudio}` : styles.cardImage}>
@@ -310,8 +348,8 @@ export default function ExplorePage() {
             </div>
             <div className={styles.cardBody}>
               <p className={styles.number} aria-hidden="true">0{index + 1}</p>
-              <h2 className={styles.cardName}>{service.title}</h2>
-              <p className={styles.cardDescription}>{service.subtitle}</p>
+              <h3 className={styles.cardName}><LocalizedText id={`exploreDestinations.${service.id}Title`} fallback={service.title} /></h3>
+              <p className={styles.cardDescription}><LocalizedText id={`exploreDestinations.${service.id}Detail`} fallback={service.subtitle} /></p>
               <div className={styles.cardMeta}>
                 <service.icon size={16} aria-hidden="true" />
                 <ArrowRight size={17} aria-hidden="true" />
@@ -319,6 +357,7 @@ export default function ExplorePage() {
             </div>
           </Link>
         ))}
+        </div>
       </section>
 
       <Link href={KAZIRANGA_BOOKING} className={styles.getaway}>
@@ -326,10 +365,10 @@ export default function ExplorePage() {
           <Image src="/explore/explore_weekend_getaways.webp?v=photo-1" alt="" fill sizes="(max-width: 669px) 95vw, 55vw" />
         </div>
         <div className={styles.getawayText}>
-          <p className={styles.kicker}>Out of town / Kaziranga</p>
-          <h2 className={styles.sectionTitle}>Take the long way.</h2>
-          <p className={styles.sectionNote}>Plan an outstation ride to Kaziranga National Park.</p>
-          <span className={styles.textLink}>Plan a weekend ride <ArrowRight size={16} aria-hidden="true" /></span>
+          <p className={styles.kicker}><LocalizedText id="exploreDestinations.getawayKicker" fallback="Out of town / Kaziranga" /></p>
+          <h2 className={styles.sectionTitle}><LocalizedText id="exploreDestinations.getawayTitle" fallback="Take the long way." /></h2>
+          <p className={styles.sectionNote}><LocalizedText id="exploreDestinations.getawayDetail" fallback="Plan an outstation ride to Kaziranga National Park." /></p>
+          <span className={styles.textLink}><LocalizedText id="exploreDestinations.getawayAction" fallback="Plan a weekend ride" /> <ArrowRight size={16} aria-hidden="true" /></span>
         </div>
       </Link>
     </PublicPage>

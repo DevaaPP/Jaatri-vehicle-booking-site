@@ -6,18 +6,14 @@ import { useRouter } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { useSelector } from "react-redux";
 import { useSession } from "next-auth/react";
-import { ArrowRight, ArrowUpRight, BriefcaseBusiness, House, MapPin, Plane, Plus, Search } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BriefcaseBusiness, House, Plane, Plus, Search } from "lucide-react";
 import type { RootState } from "@/redux/store";
 import { LocalizedText, useTranslation } from "@/context/LanguageContext";
 import { readSavedPlaceShortcut } from "@/lib/savedPlaceShortcut";
+import { destinationBookingHref } from "@/lib/popularDestinations";
+import PopularDestinationCards from "./PopularDestinationCards";
 import styles from "./mobile-home.module.css";
 
-const destinations = [
-  { id: "guwahati", name: "Guwahati", detail: "The city by the river", lat: 26.1445, lng: 91.7362 },
-  { id: "shillong", name: "Shillong", detail: "A getaway in the hills", lat: 25.5788, lng: 91.8933 },
-  { id: "kaziranga", name: "Kaziranga", detail: "A weekend in the wild", lat: 26.5775, lng: 93.1711 },
-  { id: "majuli", name: "Majuli", detail: "Life on the river island", lat: 26.9602, lng: 94.1973 },
-];
 const services = [
   { key: "local", title: "Car rides", detail: "For everyday journeys", image: "/vehicle-art/mini.webp", link: "/book?category=cars&fresh=true" },
   { key: "outstation", title: "Outstation", detail: "Go beyond the city", image: "/vehicle-art/priority.webp", link: "/book?category=cars&service=outstation&fresh=true" },
@@ -41,15 +37,6 @@ const getGreeting = () => {
 };
 const greetingText: Record<string, string> = { day: "Good day", morning: "Good morning", afternoon: "Good afternoon", evening: "Good evening" };
 
-function bookingFor(address: string, lat?: number, lng?: number) {
-  const params = new URLSearchParams({ drop: address, category: "cars", fresh: "true" });
-  if (lat !== undefined && lng !== undefined) {
-    params.set("dropLat", String(lat));
-    params.set("dropLng", String(lng));
-  }
-  return `/book?${params.toString()}`;
-}
-
 export default function MobileHome() {
   const router = useRouter();
   const { t, textLanguage } = useTranslation();
@@ -61,7 +48,7 @@ export default function MobileHome() {
   function goToSavedPlace(kind: "home" | "work") {
     let address: string | null = null;
     try { address = readSavedPlaceShortcut(kind, window.localStorage); } catch {}
-    router.push(address ? bookingFor(address) : "/settings#saved-places");
+    router.push(address ? destinationBookingHref(address) : "/settings#saved-places");
   }
 
   return (
@@ -82,7 +69,7 @@ export default function MobileHome() {
             <div className={styles.shortcuts} role="group" aria-label={t("landing.shortcuts", "Quick destinations")}>
               <button type="button" onClick={() => goToSavedPlace("home")}><House size={16} aria-hidden /><LocalizedText id="landing.home" fallback="Home" /></button>
               <button type="button" onClick={() => goToSavedPlace("work")}><BriefcaseBusiness size={16} aria-hidden /><LocalizedText id="landing.work" fallback="Work" /></button>
-              <Link href={bookingFor("Lokpriya Gopinath Bordoloi International Airport, Guwahati", 26.1061, 91.5859)}><Plane size={16} aria-hidden /><LocalizedText id="landing.airport" fallback="Airport" /></Link>
+              <Link href={destinationBookingHref("Lokpriya Gopinath Bordoloi International Airport, Guwahati", 26.1061, 91.5859)}><Plane size={16} aria-hidden /><LocalizedText id="landing.airport" fallback="Airport" /></Link>
               <Link href="/settings#saved-places"><Plus size={17} aria-hidden /> <LocalizedText id="landing.addPlace" fallback="Add" /></Link>
             </div>
           </div>
@@ -106,22 +93,10 @@ export default function MobileHome() {
 
       <section className={styles.section} aria-labelledby="mobile-destinations-title">
         <div className={styles.sectionTitle}>
-          <h2 id="mobile-destinations-title"><LocalizedText id="landing.mobileDestinations" fallback="Popular destinations" /></h2>
-          <Link href="/explore"><LocalizedText id="landing.explore" fallback="Explore destinations" /> <ArrowRight size={15} aria-hidden /></Link>
+          <h2 id="mobile-destinations-title"><LocalizedText id="exploreDestinations.popular" fallback="Popular destinations" /></h2>
+          <Link href="/explore"><LocalizedText id="exploreDestinations.exploreLink" fallback="Explore destinations" /> <ArrowRight size={15} aria-hidden /></Link>
         </div>
-        <div className={styles.previewGrid}>
-          {destinations.map((destination) => (
-            <Link key={destination.id} href={bookingFor(destination.name, destination.lat, destination.lng)} className={styles.destination}>
-              <div className={styles.destinationImage}>
-                <Image src={`/mobile-home/dest_${destination.id}.webp?v=photo-1`} alt="" fill sizes="(max-width: 515px) 45vw, 245px" className={styles.cover} />
-              </div>
-              <div className={styles.destinationLabel}>
-                <span><MapPin size={14} aria-hidden /><strong><LocalizedText id={`landing.${destination.id}`} fallback={destination.name} /></strong></span>
-                <span><LocalizedText id={`landing.${destination.id}Detail`} fallback={destination.detail} /></span>
-              </div>
-            </Link>
-          ))}
-        </div>
+        <PopularDestinationCards />
       </section>
 
       <section className={styles.section} aria-labelledby="mobile-fleet-title">

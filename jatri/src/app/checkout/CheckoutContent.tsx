@@ -14,6 +14,7 @@ import { FlowSteps, bookingSteps } from "@/shared/components/FlowSteps";
 import { OptionalDetails } from "@/shared/components/OptionalDetails";
 import { useCallback, useRef, useState, useEffect, useMemo, useLayoutEffect } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
+import { useTranslation } from "@/context/LanguageContext";
 import { useSelector } from "react-redux";
 import { RootState } from "@/redux/store";
 import useGetMe from "@/shared/hooks/useGetMe";
@@ -25,7 +26,10 @@ import type { BookingFareQuote } from "@/lib/farePolicy";
 import CheckoutCoupon, { CouponSavings, type CheckoutCouponSnapshot } from "@/features/booking/components/CheckoutCoupon";
 import GroupRideCard from "@/features/booking/components/GroupRideCard";
 import DriverSearchRadar from "@/features/booking/components/DriverSearchRadar";
+import FareBreakdownDetails from "@/features/booking/components/FareBreakdownDetails";
 import { bookingRouteSnapshot } from "@/lib/checkoutRoutePreview";
+import CancellationReceiptCard from "@/features/rides/components/CancellationReceiptCard";
+import { parseCancellationReceipt, type CancellationReceipt } from "@/lib/cancellationReceipt";
 import PaymentMethodSelector from "@/features/booking/components/PaymentMethodSelector";
 import DriverPreferenceSelector from "@/features/booking/components/DriverPreferenceSelector";
 import NoWomenDriversModal from "@/features/booking/components/NoWomenDriversModal";
@@ -48,6 +52,7 @@ const VEHICLE_ICONS: Record<string, any> = {
 
 export default function CheckoutContent() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { userData } = useSelector((state: RootState) => state.user);
   const userId = userData?._id ? String(userData._id) : "";
   useGetMe(true);
@@ -103,6 +108,7 @@ export default function CheckoutContent() {
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
   const [cancelling, setCancelling] = useState(false);
+  const [cancellationReceipt, setCancellationReceipt] = useState<CancellationReceipt | null>(null);
   const [paymentUncertain, setPaymentUncertain] = useState(false);
   const [driverPreference, setDriverPreference] = useState<DriverPreference>("any");
   const [noWomenDrivers, setNoWomenDrivers] = useState(false);
@@ -162,6 +168,7 @@ export default function CheckoutContent() {
     requestKey.current = null;
     timeoutsSent.current.clear();
     setBookingId(null);
+    setCancellationReceipt(null);
     setBookingRoute(null);
     setStatus("idle");
     setPaymentMethod(null);
@@ -250,6 +257,7 @@ export default function CheckoutContent() {
   const effectiveFare = computedBreakdown?.totalFare ?? (bookingId ? fare : 0);
   const showDriverSearch = (status === "idle" && loading) || status === "requested" || status === "auto_rematching";
   const requestMain = useRef<HTMLElement>(null);
+  const cancelledMain = useRef<HTMLElement>(null);
   const reviewError = useRef<HTMLDivElement>(null);
   const wasSearching = useRef(false);
   const previewPickup = useMemo<[number, number] | null>(() =>
@@ -267,6 +275,12 @@ export default function CheckoutContent() {
     }
     wasSearching.current = showDriverSearch;
   }, [showDriverSearch]);
+  useLayoutEffect(() => {
+    if (status === "cancelled") {
+      cancelledMain.current?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  }, [status]);
   // Preload the map bundle during review, not on the critical click path.
   const hasQuote = Boolean(activeQuote);
   useEffect(() => {
@@ -757,17 +771,18 @@ export default function CheckoutContent() {
       const response = await fetch(`/api/booking/${bookingId}/cancel`, { method: "POST" });
       const data = await response.json();
       if (!response.ok || !data.success || (data.alreadyCancelled && data.status !== "cancelled")) {
-        setActionError("The trip was not cancelled here. Check the current trip status before trying again.");
+        setActionError(t("rideSearch.notCancelled", "The trip was not cancelled here. Check the current trip status before trying again."));
         return;
       }
       if (currentBooking.current === bookingId) {
+        setCancellationReceipt(parseCancellationReceipt(data.receipt));
         if (data.settlementConfirmed === false) {
-          setActionError("Your trip was cancelled. The fare or refund could not be confirmed. Keep this trip reference and check your wallet.");
+          setActionError(t("rideSearch.unknownSettlement", "Your trip was cancelled. The fare or refund could not be confirmed. Keep this trip reference and check your wallet."));
         }
         applyStatus("cancelled");
       }
     } catch {
-      setActionError("We couldn’t confirm cancellation. Check your trip status before trying again.");
+      setActionError(t("rideSearch.cancelUncertain", "We couldn’t confirm cancellation. Check your trip status before trying again."));
     } finally {
       cancellationPending.current = false;
       setCancelling(false);
@@ -981,6 +996,23 @@ export default function CheckoutContent() {
     router.push("/book?edit=true");
   };
 
+  // A completed cancellation is a terminal flow, not another fare review.
+  if (status === "cancelled") {
+    return <main ref={cancelledMain} tabIndex={-1} className="min-h-[100dvh] bg-[var(--background)] px-4 py-8 pb-[max(2rem,env(safe-area-inset-bottom))] text-[var(--text-primary)]">
+      <div className="mx-auto flex w-full max-w-md flex-col gap-5">
+        <header className="flex flex-col gap-2 text-center">
+          <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-[var(--surface-subtle)]"><XCircle size={28} aria-hidden="true" /></div>
+          <h1 className="text-2xl font-bold">{t("rideSearch.cancelled", "Booking Cancelled")}</h1>
+          <p className="text-sm text-[var(--text-secondary)]">{t("rideSearch.cancelledBody", "Your ride request has been cancelled.")}</p>
+        </header>
+        {bookingId && <CancellationReceiptCard key={bookingId} bookingId={bookingId} initialReceipt={cancellationReceipt} />}
+        <button type="button" onClick={startAnotherBooking} className="min-h-12 w-full rounded-xl bg-[var(--action-bg)] text-sm font-bold text-[var(--action-fg)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]">
+          {t("rideSearch.bookAgain", "Book Again")}
+        </button>
+      </div>
+    </main>;
+  }
+
   // The booking review is not part of the active search screen. Keep form
   // state mounted in this component, but remove its controls from the DOM.
   if (showDriverSearch) {
@@ -994,6 +1026,10 @@ export default function CheckoutContent() {
         stops={bookingId ? bookingRoute?.stops : stops}
         route={bookingId ? bookingRoute?.route : activeQuote?.routePreview}
         vehicle={vehicleLabel} fare={effectiveFare}
+        breakdown={computedBreakdown} couponAmount={(bookingId ? bookingCoupon : activeQuote?.coupon)?.discountAmount}
+        durationMinutes={bookingId ? bookingRoute?.route?.durationMinutes : activeQuote?.durationMinutes}
+        distanceKm={bookingId ? bookingRoute?.route?.distanceKm : activeQuote?.breakdown.distanceKm}
+        estimatedRoute={bookingId ? bookingRoute?.route?.approximate : activeQuote?.estimatedRoute}
         scheduled={isScheduled}
         canCancel={Boolean(bookingId) && status !== "idle"} bookingId={bookingId}
         cancelling={cancelling} onCancel={handleCancelBooking} error={actionError}
@@ -1237,83 +1273,10 @@ export default function CheckoutContent() {
             )}
             {bookingId && bookingCoupon && <CouponSavings coupon={bookingCoupon} total={effectiveFare} />}
             {computedBreakdown && (
-              <OptionalDetails title="Fare breakdown" description={activeQuote?.estimatedRoute && !bookingId ? "Includes estimated route distance" : "See charges and discounts"}>
-                <div className="space-y-1.5 text-xs text-[var(--text-secondary)] font-medium pt-2">
-                  <div className="flex justify-between">
-                    <span>Base fare{computedBreakdown.baseIncludedKm !== undefined ? ` (first ${computedBreakdown.baseIncludedKm} km)` : ""}</span>
-                    <span className="font-bold text-[var(--text-primary)]">₹{computedBreakdown.baseFare}</span>
-                  </div>
-                  <div className="flex justify-between text-[11px]">
-                    <span>Distance Charge ({computedBreakdown.billableDistanceKm ?? computedBreakdown.distanceKm} km × ₹{computedBreakdown.pricePerKm}/km)</span>
-                    <span className="font-bold text-[var(--text-primary)]">₹{computedBreakdown.distanceFare}</span>
-                  </div>
-              {computedBreakdown.timeFare > 0 && (
-                <div className="flex justify-between gap-2 text-[11px]">
-                  <span>Estimated travel time ({computedBreakdown.timeMinutes} min × ₹{computedBreakdown.pricePerMinute}/min)</span>
-                  <span className="font-bold text-[var(--text-primary)]">₹{computedBreakdown.timeFare.toFixed(2)}</span>
-                </div>
-              )}
-                  {computedBreakdown.surgeAmount !== 0 && (
-                    <div className="flex justify-between text-[11px] text-[var(--accent-vermilion)] font-bold">
-                      <span>Rate adjustment ({computedBreakdown.surgeMultiplier}×)</span>
-                      <span>{computedBreakdown.surgeAmount < 0 ? "−" : "+"}₹{Math.abs(computedBreakdown.surgeAmount)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between text-[11px]">
-                    <span>Platform fee{computedBreakdown.platformFeeRate !== undefined ? ` (${Math.round(computedBreakdown.platformFeeRate * 100)}%)` : ""}</span>
-                    <span className="font-bold text-[var(--text-primary)]">₹{computedBreakdown.platformFee}</span>
-                  </div>
-                  <div className="flex justify-between text-[11px]">
-                    <span>{computedBreakdown.rideGst !== undefined ? "Transport GST" : "GST"} ({new Intl.NumberFormat("en-IN", { style: "percent", maximumFractionDigits: 2 }).format(computedBreakdown.taxRate ?? 0.05)})</span>
-                    <span className="font-bold text-[var(--text-primary)]">₹{(computedBreakdown.rideGst ?? computedBreakdown.taxes).toFixed(2)}</span>
-                  </div>
-              {computedBreakdown.platformGst !== undefined && (
-                <div className="flex justify-between gap-2 text-[11px]">
-                  <span>GST on platform fee ({new Intl.NumberFormat("en-IN", { style: "percent", maximumFractionDigits: 2 }).format(computedBreakdown.platformGstRate ?? 0.18)})</span>
-                  <span className="font-bold text-[var(--text-primary)]">₹{computedBreakdown.platformGst.toFixed(2)}</span>
-                </div>
-              )}
-                  {computedBreakdown.isStudentDiscountApplied && (
-                    <div className="flex justify-between text-[11px] text-emerald-700 dark:text-emerald-400 font-extrabold pt-1 border-t border-[var(--border-default)]">
-                      <span>Student Pass discount</span>
-                      <span>-₹{computedBreakdown.studentDiscount}</span>
-                    </div>
-                  )}
-                  {!!computedBreakdown.referralDiscount && (
-                    <div className="flex justify-between text-xs">
-                      <span>Referral discount</span>
-                      <span>−₹{computedBreakdown.referralDiscount}</span>
-                    </div>
-                  )}
-                  {!!computedBreakdown.promoDiscount && (
-                    <div className="flex justify-between text-xs">
-                      <span>Promotion</span>
-                      <span>−₹{computedBreakdown.promoDiscount}</span>
-                    </div>
-                  )}
-                  {(bookingId ? bookingCoupon : activeQuote?.coupon) && (
-                    <div className="flex justify-between text-xs">
-                      <span>Coupon discount</span>
-                      <span>−₹{(bookingId ? bookingCoupon : activeQuote?.coupon)?.discountAmount}</span>
-                    </div>
-                  )}
-                  {!!computedBreakdown.roundingAdjustment && (
-                    <div className="flex justify-between text-xs">
-                      <span>Rounding</span>
-                      <span>{computedBreakdown.roundingAdjustment < 0 ? "−" : "+"}₹{Math.abs(computedBreakdown.roundingAdjustment)}</span>
-                    </div>
-                  )}
-                  {Boolean(computedBreakdown.cancellationDues) && (
-                    <div className="flex justify-between text-[11px] text-[var(--accent-vermilion)] font-bold pt-1 border-t border-[var(--border-default)]">
-                      <span>Unsettled Cancellation Dues</span>
-                      <span>+₹{computedBreakdown.cancellationDues}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between text-sm font-black text-[var(--text-primary)] pt-2 border-t border-[var(--border-default)]">
-                    <span>Final Fare</span>
-                    <span className="font-mono text-[var(--text-primary)] dark:text-[#D7AC62]">₹{effectiveFare}</span>
-                  </div>
-                </div>
+              <OptionalDetails title={t("fareDetails.heading", "Fare breakdown")} description={activeQuote?.estimatedRoute && !bookingId ? t("fareDetails.estimatedHint", "Includes estimated route distance") : t("fareDetails.hint", "See charges and discounts")}>
+                <FareBreakdownDetails breakdown={computedBreakdown} total={effectiveFare}
+                  couponAmount={(bookingId ? bookingCoupon : activeQuote?.coupon)?.discountAmount}
+                  estimated={!bookingId && activeQuote?.estimatedRoute} />
               </OptionalDetails>
             )}
 
@@ -1554,34 +1517,6 @@ export default function CheckoutContent() {
                     >
                       <span>Track Your Ride</span>
                       <ArrowRight size={15} />
-                    </button>
-                  </motion.div>
-                )}
-
-                {/* ── CANCELLED ── */}
-                {status === "cancelled" && (
-                  <motion.div
-                    key="cancelled"
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.25 }}
-                    className="py-8 flex flex-col items-center justify-center gap-4 text-center"
-                  >
-                    <div className="w-14 h-14 rounded-[12px] bg-[var(--surface-subtle)] border border-[var(--border-default)] flex items-center justify-center text-[var(--text-primary)]">
-                      <XCircle size={28} />
-                    </div>
-                    <div>
-                      <h3 className="text-lg font-black text-[var(--text-primary)] font-heading">Booking Cancelled</h3>
-                      <p className="text-[var(--text-secondary)] text-xs font-medium mt-1">Your ride request has been cancelled.</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={startAnotherBooking}
-                      className="min-h-[44px] flex items-center justify-center gap-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] text-[var(--on-primary)] font-bold text-xs uppercase tracking-wider px-5 py-3 rounded-[8px] transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2"
-                    >
-                      <RotateCcw size={13} />
-                      <span>Book Again</span>
                     </button>
                   </motion.div>
                 )}

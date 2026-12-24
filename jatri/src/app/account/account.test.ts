@@ -14,7 +14,7 @@ const render = () => renderToStaticMarkup(createElement(AccountPage));
 beforeEach(() => { state.session = { status: "unauthenticated", data: null }; });
 describe("Account destination page", () => {
   it("provides Profile, Wallet and Settings independently, with no trips links", () => {
-    state.session = { status: "authenticated", data: { user: { name: "Fixture Rider", role: "user" } } };
+    state.session = { status: "authenticated", data: { user: { id: "synthetic-rider", name: "Fixture Rider", role: "user" } } };
     const html = render();
     for (const href of ["/profile","/wallet","/settings"]) expect(html).toContain(`href="${href}"`);
     expect(html).not.toContain('href="/bookings"');
@@ -23,7 +23,9 @@ describe("Account destination page", () => {
     for (const href of ["/privacy", "/terms", "/cookies"]) expect(html).toContain(`href="${href}"`);
     for (const href of ["/help/requests", "/safety", "/referral", "/profile/student-verification"]) expect(html).toContain(`href="${href}"`);
     expect(html).toContain("View profile");
-    expect(html).not.toContain("My Rating");
+    expect(html).toContain("Your rider rating");
+    expect(html).toContain("Loading rating…");
+    expect(html).not.toContain("5.0");
     expect(html).not.toContain("₹");
   });
   it("keeps device settings accessible for guests and offers sign in without implying saved data sync", () => {
@@ -33,6 +35,7 @@ describe("Account destination page", () => {
     expect(html).not.toContain("Sign out");
     expect(html).not.toContain('href="/wallet"');
     expect(html).not.toContain('href="/profile"');
+    expect(html).not.toContain("Your rider rating");
     expect(html).toContain('href="/contact"');
   });
   it("gives drivers their own wallet, and staff their matching dashboard only", () => {
@@ -40,6 +43,7 @@ describe("Account destination page", () => {
     expect(render()).toContain('href="/partner/wallet"');
     expect(render()).not.toContain('href="/wallet"');
     expect(render()).not.toContain('href="/referral"');
+    expect(render()).not.toContain("Your rider rating");
     state.session = { status: "authenticated", data: { user: { name: "Fixture Support", role: "support" } } };
     expect(render()).toContain('href="/support/dashboard"');
     expect(render()).not.toContain('href="/admin/dashboard"');

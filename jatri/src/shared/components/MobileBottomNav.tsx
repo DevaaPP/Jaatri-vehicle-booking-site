@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { CalendarDays, Car, ClipboardList, Compass, House, Navigation, UserRound, Wallet, type LucideIcon } from "lucide-react";
-import { LocalizedText } from "@/context/LanguageContext";
+import { LocalizedText, useTranslation } from "@/context/LanguageContext";
 import { useSelector } from "react-redux";
 import type { RootState } from "@/redux/store";
 import { useSession } from "next-auth/react";
@@ -55,6 +55,7 @@ export default function MobileBottomNav() {
 function BottomPill({ tabs, pathname, authenticated, partner }: {
   tabs: Tab[]; pathname: string; authenticated: boolean; partner: boolean;
 }) {
+  const { t } = useTranslation();
   const navRef = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(0);
   const [intent, setIntent] = useState<string | null>(null);
@@ -109,7 +110,7 @@ function BottomPill({ tabs, pathname, authenticated, partner }: {
   return <>
     <div aria-hidden className="pointer-events-none h-[var(--mobile-tab-bar-clearance)] w-full shrink-0 md:hidden" />
     <nav ref={navRef}
-      aria-label={partner ? "Partner mobile navigation" : "Mobile navigation"}
+      aria-label={partner ? t("nav.partnerMobileNavigation", "Partner mobile navigation") : t("nav.mobileNavigation", "Mobile navigation")}
       className={`${styles.pill} fixed inset-x-2 z-40 mx-auto text-[var(--text-primary)] md:hidden ${authenticated ? "max-w-lg" : "max-w-sm"}`}
       style={variables}
     >
@@ -138,7 +139,7 @@ function BottomPill({ tabs, pathname, authenticated, partner }: {
           </Link>;
         })}
       </div>
-      <span className="sr-only" role="status">{pending >= 0 && pending !== current ? `Opening ${tabs[pending].label}…` : ""}</span>
+      <span className="sr-only" role="status">{pending >= 0 && pending !== current ? t("nav.opening", "Opening {tab}…").replace("{tab}", t(`nav.${tabs[pending].key}`, tabs[pending].label)) : ""}</span>
     </nav>
   </>;
 }

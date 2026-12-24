@@ -11,7 +11,7 @@ const state = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ usePathname: () => state.path }));
 vi.mock("react-redux", () => ({ useSelector: () => state.reduxUser }));
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: state.sessionUser ? { user: state.sessionUser } : null, status: state.status }) }));
-vi.mock("@/context/LanguageContext", () => ({ LocalizedText: ({ fallback }: { fallback: string }) => fallback }));
+vi.mock("@/context/LanguageContext", () => ({ useTranslation: () => ({ t: (_: string, fallback: string) => fallback }), LocalizedText: ({ fallback }: { fallback: string }) => fallback }));
 const render = (path: string) => {
   state.path = path;
   return renderToStaticMarkup(createElement(MobileBottomNav));
