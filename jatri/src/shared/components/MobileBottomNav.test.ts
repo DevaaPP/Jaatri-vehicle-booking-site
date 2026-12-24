@@ -61,16 +61,20 @@ describe("mobile app navigation", () => {
     state.sessionUser = null;
     for (const path of ["/book", "/checkout", "/sign-in", "/ride/fixture"]) expect(render(path)).toBe("");
   });
-  it("indicates the Account destination without highlighting Book as a competing primary action", () => {
+  it("keeps Book as the larger quick action while indicating the current Account destination", () => {
     const html = render("/account");
     expect(link(html, "/account")).toContain('aria-current="page"');
-    expect(link(html, "/book?fresh=true")).not.toContain("action-bg");
+    expect(link(html, "/book?fresh=true")).toContain("action-bg");
+    expect(link(html, "/book?fresh=true")).toContain("size-11");
+    expect(link(html, "/book?fresh=true")).not.toContain("aria-current");
+    expect(link(html, "/account")).toContain("motion-safe:active:scale-95");
     expect(link(html, "/account")).toContain("surface-subtle");
   });
-  it("preserves the Book CTA on the home screen", () => {
+  it("preserves the larger Book CTA on all rider tab screens", () => {
     const html = render("/");
     expect(link(html, "/book?fresh=true")).toContain("action-bg");
     expect(link(html, "/")).toContain('aria-current="page"');
+    for (const path of ["/explore", "/bookings", "/account"]) expect(link(render(path), "/book?fresh=true")).toContain("size-11");
   });
   it("marks Account as the current section on independent child pages", () => {
     expect(link(render("/profile/student-verification"), "/account")).toContain('aria-current="location"');
