@@ -27,9 +27,15 @@ describe("admin fare controls", () => {
   it("rejects unsupported classes, non-numeric edits, inactive fare fields, impossible distance ranges and missing reasons", () => {
     for (const update of [
       { ...candidate, vehicleType: "__proto__" }, { ...candidate, changes: { taxRate: "0.9" } },
-      { ...candidate, changes: { pricePerMinute: 50 } }, { ...candidate, changes: { taxRate: 2 } },
+      { ...candidate, changes: { pricePerMinute: 50 } }, { ...candidate, changes: { rideGstRate: 2 } },
+      { ...candidate, changes: { platformFeeRate: 2 } }, { ...candidate, changes: { platformGstRate: -1 } },
+      { ...candidate, changes: { baseIncludedKm: 40 } }, { ...candidate, changes: { baseIncludedKm: 1.55 } },
       { ...candidate, changes: { minDistance: 120, maxDistance: 150 } }, { ...candidate, reason: "" },
     ]) expect(() => validateAdminFareChange(update)).toThrow();
+  });
+  it("accepts a valid per-vehicle time rate and included distance", () => {
+    const updated = validateAdminFareChange({ ...candidate, changes: { durationRatePerMinute: 0.75, baseIncludedKm: 2 } });
+    expect(updated.rate).toMatchObject({ durationRatePerMinute: 0.75, baseIncludedKm: 2 });
   });
   it("denies anonymous and non-admin reads and writes without opening a data connection", async () => {
     for (const user of [null, { user: { id: "viewer", role: "user" } }]) {
@@ -51,19 +57,19 @@ describe("admin fare controls", () => {
   it("rejects stale forms before a mutation", async () => {
     const updatedAt = new Date("2026-11-24T12:00:00Z");
     mock.auth.mockResolvedValue(staff);
-    mock.rates.mockResolvedValue({ _id: "fare", updatedAt, toObject: () => ({ vehicleType: "auto", baseFare: 50 }) });
+    mock.rates.mockResolvedValue({ _id: "fare", updatedAt, toObject: () => ({ vehicleType: "auto", baseFareV2: 50 }) });
     expect((await POST(request(candidate))).status).toEqual(409);
     expect(mock.save).not.toHaveBeenCalled();
   });
   it("updates only approved fields and records before and after values", async () => {
     const updatedAt = new Date("2026-11-24T12:00:00Z");
     mock.auth.mockResolvedValue(staff);
-    mock.rates.mockResolvedValue({ _id: "fare", updatedAt, toObject: () => ({ vehicleType: "auto", baseFare: 50 }) });
+    mock.rates.mockResolvedValue({ _id: "fare", updatedAt, toObject: () => ({ vehicleType: "auto", baseFareV2: 50 }) });
     mock.save.mockResolvedValue({ updatedAt });
     mock.audit.mockResolvedValue({ id: "audit" });
     const response = await POST(request({ ...candidate, version: updatedAt.toISOString() }));
     expect((await response.json()).auditRecorded).toBe(true);
-    expect(mock.save).toHaveBeenCalledWith({ _id: "fare", updatedAt }, { $set: { baseFare: 55 } }, expect.anything());
+    expect(mock.save).toHaveBeenCalledWith({ _id: "fare", updatedAt }, { $set: { baseFare: 55, baseFareV2: 55 } }, expect.anything());
     expect(mock.audit).toHaveBeenCalledWith(expect.objectContaining({ reason: candidate.reason, beforeState: { baseFare: 50 }, afterState: { baseFare: 55 } }));
   });
   it("triages only active incidents and doesn't mutate booking or SOS data", async () => {

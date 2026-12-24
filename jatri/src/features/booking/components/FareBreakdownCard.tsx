@@ -8,6 +8,16 @@ interface FareBreakdownCardProps {
   breakdown?: {
     baseFare: number;
     distanceKm: number;
+    timeFare?: number;
+    timeMinutes?: number;
+    pricePerMinute?: number;
+    baseIncludedKm?: number;
+    billableDistanceKm?: number;
+    platformFeeRate?: number;
+    platformGstRate?: number;
+    rideGst?: number;
+    platformGst?: number;
+    taxRate?: number;
     distanceFare: number;
     platformFee: number;
     surgeAmount?: number;
@@ -53,19 +63,20 @@ export default function FareBreakdownCard({
       {/* Itemized charges */}
       <div className="py-4 space-y-2.5 text-xs border-b border-[var(--border-default)]">
         <div className="flex justify-between text-[var(--text-secondary)]">
-          <span>Base Fare</span>
+          <span>Base fare{breakdown?.baseIncludedKm !== undefined ? ` (first ${breakdown.baseIncludedKm} km)` : ""}</span>
           <span className="font-semibold text-[var(--text-primary)]">₹{breakdown?.baseFare ?? 50}</span>
         </div>
 
         {breakdown?.distanceKm !== undefined && (
           <div className="flex justify-between text-[var(--text-secondary)]">
-            <span>Distance Fare ({breakdown.distanceKm.toFixed(1)} km)</span>
+            <span>Distance Fare ({(breakdown.billableDistanceKm ?? breakdown.distanceKm).toFixed(1)} km)</span>
             <span className="font-semibold text-[var(--text-primary)]">₹{breakdown.distanceFare}</span>
           </div>
         )}
 
+        {!!breakdown?.timeFare && <div className="flex justify-between gap-2 text-[var(--text-secondary)]"><span>Estimated time ({breakdown.timeMinutes} min × ₹{breakdown.pricePerMinute}/min)</span><span>₹{breakdown.timeFare.toFixed(2)}</span></div>}
         <div className="flex justify-between text-[var(--text-secondary)]">
-          <span>Platform & Safety Fee</span>
+          <span>Platform fee{breakdown?.platformFeeRate !== undefined ? ` (${breakdown.platformFeeRate * 100}%)` : ""}</span>
           <span className="font-semibold text-[var(--text-primary)]">₹{breakdown?.platformFee ?? 15}</span>
         </div>
 
@@ -77,9 +88,11 @@ export default function FareBreakdownCard({
         )}
 
         <div className="flex justify-between text-[var(--text-secondary)]">
-          <span>Applicable GST (5%)</span>
-          <span className="font-semibold text-[var(--text-primary)]">₹{breakdown?.taxes ?? Math.round(fare * 0.05)}</span>
+          <span>{breakdown?.rideGst !== undefined ? "Transport GST" : "GST"}{breakdown?.taxRate !== undefined ? ` (${breakdown.taxRate * 100}%)` : ""}</span>
+          <span className="font-semibold text-[var(--text-primary)]">₹{breakdown?.rideGst ?? breakdown?.taxes ?? "—"}</span>
         </div>
+
+        {breakdown?.platformGst !== undefined && <div className="flex justify-between gap-2 text-[var(--text-secondary)]"><span>GST on platform fee ({(breakdown.platformGstRate ?? 0.18) * 100}%)</span><span>₹{breakdown.platformGst.toFixed(2)}</span></div>}
 
         {breakdown && breakdown.isStudentDiscountApplied && breakdown.studentDiscount !== undefined && breakdown.studentDiscount > 0 && (
           <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-semibold items-center">
@@ -103,9 +116,9 @@ export default function FareBreakdownCard({
       <div className="pt-3 flex items-center justify-between text-xs text-[var(--text-secondary)] font-medium">
         <div className="flex items-center gap-1.5 text-[#123D32] dark:text-[#90C8A8] font-semibold">
           <ShieldCheck size={14} />
-          <span>Upfront Distance-Based Guarantee</span>
+          <span>Upfront fare estimate</span>
         </div>
-        <span>No hidden waiting charges</span>
+        <span>Waiting charges may apply</span>
       </div>
     </div>
   );

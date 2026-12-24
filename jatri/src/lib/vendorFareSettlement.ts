@@ -20,7 +20,7 @@ export const vendorRupees = (paise: number): number => paise / 100;
 
 export function freezeVendorFare(
   gross: number,
-  breakdown: { platformFee?: number; taxes?: number; cancellationDues?: number },
+  breakdown: { platformFee?: number; taxes?: number; cancellationDues?: number; rideGst?: number; platformGst?: number },
 ): VendorFareSplit {
   const grossPaise = vendorPaise(gross);
   const riderDuesPaise = Math.min(grossPaise, vendorPaise(breakdown.cancellationDues));
@@ -46,12 +46,16 @@ export function freezeVendorFare(
 
 /** Only new bookings may acquire a snapshot. Do not consult the flag at settlement:
  * an already-quoted split must survive both rollout and rollback. */
+export function vendorSplitRequired(flag: string | undefined, breakdown: Parameters<typeof freezeVendorFare>[1]) {
+  return flag === "true" || (breakdown.rideGst !== undefined && breakdown.platformGst !== undefined);
+}
+
 export function vendorFareForNewBooking(
   flag: string | undefined,
   gross: number,
   breakdown: Parameters<typeof freezeVendorFare>[1],
 ): VendorFareSplit | undefined {
-  return flag === "true" ? freezeVendorFare(gross, breakdown) : undefined;
+  return vendorSplitRequired(flag, breakdown) ? freezeVendorFare(gross, breakdown) : undefined;
 }
 
 export function vendorCashCollected(split: VendorFareSplit, walletPaid: number | undefined) {

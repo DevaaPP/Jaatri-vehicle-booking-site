@@ -43,12 +43,13 @@ export async function POST(req: NextRequest) {
     catch (error) { return NextResponse.json({ message: (error as Error).message }, { status: 400 }); }
     if ((previous?.updatedAt?.toISOString() ?? null) !== update.version) return conflict();
 
+    const storagePatch = { ...update.patch, ...(update.patch.baseFare !== undefined ? { baseFareV2: update.patch.baseFare } : {}), ...(update.patch.pricePerKm !== undefined ? { pricePerKmV2: update.patch.pricePerKm } : {}) };
     const config = previous
       ? await FareConfig.findOneAndUpdate(
         { _id: previous._id, updatedAt: previous.updatedAt ?? { $exists: false } },
-        { $set: update.patch }, { returnDocument: "after", runValidators: true },
+        { $set: storagePatch }, { returnDocument: "after", runValidators: true },
       )
-      : await FareConfig.create({ vehicleType, ...update.rate });
+      : await FareConfig.create({ vehicleType, ...update.rate, baseFareV2: update.rate.baseFare, pricePerKmV2: update.rate.pricePerKm });
     if (!config) return conflict();
     const audit = await recordAuditLog({
       adminId: session.user.id, adminEmail: session.user.email ?? undefined,

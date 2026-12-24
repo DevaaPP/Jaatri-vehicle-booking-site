@@ -127,7 +127,7 @@ export function FareControls() {
         </div>
         <div className={styles.controlRow} style={{ marginBlock: 14 }}>
           <h3>Sample quote {preview ? money.format(preview.totalFare) : "unavailable"}</h3>
-          <p className={styles.secondary}>{preview ? `Base ${money.format(preview.baseFare)} · Distance ${money.format(preview.distanceFare)} · Platform ${money.format(preview.platformFee)} · Tax ${money.format(preview.taxes)}. Excludes rider-specific discounts and dues.` : `Enter a valid distance${limits ? ` between ${limits.min} and ${limits.max} km` : ""}.`}</p>
+          <p className={styles.secondary}>{preview ? `Base ${money.format(preview.baseFare)} (first ${preview.baseIncludedKm} km) · Extra ${preview.billableDistanceKm} km: ${money.format(preview.distanceFare)} · Estimated time ${preview.timeMinutes} min: ${money.format(preview.timeFare)} · Platform ${money.format(preview.platformFee)} · Transport GST ${money.format(preview.rideGst ?? 0)} · Platform GST ${money.format(preview.platformGst ?? 0)} · Rounding ${money.format(preview.roundingAdjustment ?? 0)}. Excludes rider-specific discounts and dues.` : `Enter a valid distance${limits ? ` between ${limits.min} and ${limits.max} km` : ""}.`}</p>
         </div>
         <div className={styles.actionRow}>
           <button type="submit" disabled={!Object.keys(changes).length || busy || stale || reloading} className={styles.primary}>Review changes</button>

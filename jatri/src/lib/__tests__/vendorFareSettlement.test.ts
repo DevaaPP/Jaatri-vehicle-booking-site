@@ -40,3 +40,15 @@ test.each([undefined, "", "false", "TRUE", "1"])("new bookings stay on legacy wh
 test("explicit opt-in stores the same stable 10% vendor split", () => {
   expect(vendorFareForNewBooking("true", 200, { platformFee: 15, taxes: 5, cancellationDues: 10 })).toEqual(split);
 });
+
+test("new itemized tariffs preserve both GST components and remit them separately from vendor earnings even with the old rollout flag off", () => {
+  const breakdown = { platformFee: 2.2, taxes: 2.6, rideGst: 2.2, platformGst: 0.4 };
+  const split = vendorFareForNewBooking("false", 49, breakdown)!;
+  expect(split).toMatchObject({ grossPaise: 4900, riderBookingFeePaise: 220, riderTaxPaise: 260, transportPaise: 4420,
+    commissionPaise: 442, netPaise: 3978 });
+  expect(split.netPaise + split.commissionPaise + split.riderBookingFeePaise + split.riderTaxPaise + split.riderDuesPaise).toBe(split.grossPaise);
+  const cash = reconcileVendorWallet(split, 4900, 1000, 0);
+  expect(cash.dueThisRidePaise).toBe(922);
+  const online = reconcileVendorWallet(split, 0, 1000, 0);
+  expect(online.creditPaise).toBe(split.netPaise);
+});

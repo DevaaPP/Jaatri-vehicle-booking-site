@@ -3,6 +3,7 @@
 import React, { useId, useState } from "react";
 import Link from "next/link";
 import AccessibleDialog from "@/shared/components/AccessibleDialog";
+import { itemizedFareReceipt, type StoredFare } from "@/lib/fareReceipt";
 import TripIssueReport from "@/features/rides/components/TripIssueReport";
 import {
   X,
@@ -26,7 +27,7 @@ export interface BookingDetailsData {
   routeCoordinates?: [number, number][];
   routeDistanceKm?: number;
   fare: number;
-  fareBreakdown?: { taxes?: number; couponDiscount?: number };
+  fareBreakdown?: StoredFare;
   coupon?: {
     code: string;
     title: string;
@@ -103,6 +104,7 @@ export default function TripDetailsModal({
 
   const coupon = booking.coupon;
   const recordedTax = booking.fareBreakdown?.taxes;
+  const itemized = itemizedFareReceipt(booking.fareBreakdown);
   const noCharge = ["cancelled", "expired", "rejected"].includes(booking.status);
   const counterpartName = isVendor
     ? (booking.user?.name || "Customer")
@@ -360,7 +362,7 @@ export default function TripDetailsModal({
               className="flex-1 py-2 px-3 bg-[var(--action-bg)] text-[var(--action-fg)] hover:brightness-95 font-bold text-xs rounded-[8px] flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               <FileText size={14} />
-              <span>{coupon ? "Printable Receipt" : "Tax Invoice"}</span>
+              <span>Printable receipt</span>
             </button>
           </div>
 
@@ -373,7 +375,11 @@ export default function TripDetailsModal({
                 exit={{ height: 0, opacity: 0 }}
                 className="overflow-hidden bg-[var(--surface-raised)] border-b border-[var(--border-default)] px-4 py-3 space-y-2 text-xs"
               >
-                {coupon ? (
+                {itemized ? itemized.map((line) => (
+                  <div key={line.label} className="flex justify-between gap-2 text-[var(--text-secondary)]">
+                    <span className="min-w-0">{line.label}</span><span className="shrink-0 tabular-nums">{line.amount < 0 ? "−" : ""}₹{Math.abs(line.amount).toFixed(2)}</span>
+                  </div>
+                )) : coupon ? (
                   <>
                     <div className="flex justify-between gap-2 text-[var(--text-secondary)]">
                       <span>Fare before coupon</span>
@@ -393,13 +399,10 @@ export default function TripDetailsModal({
                 ) : (
                   <>
                     <div className="flex justify-between text-[var(--text-secondary)]">
-                      <span>Trip Fare</span>
-                      <span>₹{(booking.fare * 0.952).toFixed(2)}</span>
+                      <span>Recorded fare</span>
+                      <span>₹{booking.fare.toFixed(2)}</span>
                     </div>
-                    <div className="flex justify-between text-[var(--text-secondary)]">
-                      <span>5% GST (CGST 2.5% + SGST 2.5%)</span>
-                      <span>₹{(booking.fare * 0.048).toFixed(2)}</span>
-                    </div>
+                    {typeof recordedTax === "number" && <div className="flex justify-between gap-2 text-[var(--text-secondary)]"><span>Recorded tax included</span><span>₹{recordedTax.toFixed(2)}</span></div>}
                   </>
                 )}
                 <div className="pt-2 border-t border-[var(--border-default)] flex justify-between font-bold text-[var(--text-primary)] text-sm">

@@ -76,7 +76,7 @@ function VehicleBookingCard({
       </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--border-default)] pt-2 text-xs text-[var(--text-secondary)]">
         <p className="inline-flex items-center gap-1"><Clock size={13} aria-hidden="true" />{distanceKm > 0 ? arrival.displayLine : t("booking.selectDestForArrival", "Select destination for arrival time")}</p>
-        {canBook && <p>₹{breakdown.pricePerKm}/km · Final quote at checkout</p>}
+        {canBook && <p>₹{breakdown.pricePerKm}/extra km · ₹{breakdown.pricePerMinute}/min · Final quote at checkout</p>}
       </div>
       {onBook && (
         <button

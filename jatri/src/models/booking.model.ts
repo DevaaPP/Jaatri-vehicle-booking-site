@@ -151,6 +151,13 @@ export interface IBooking extends Document {
   fareBreakdown?: {
     vehicleType: string;
     baseFare: number;
+    baseIncludedKm?: number;
+    billableDistanceKm?: number;
+    platformFeeRate?: number;
+    platformGstRate?: number;
+    rideGst?: number;
+    platformGst?: number;
+    waitingCharge?: number;
     distanceKm: number;
     pricePerKm: number;
     distanceFare: number;
@@ -483,6 +490,13 @@ partnerAmount: {
     fareBreakdown: {
       vehicleType: { type: String },
       baseFare: { type: Number },
+      baseIncludedKm: Number,
+      billableDistanceKm: Number,
+      platformFeeRate: Number,
+      platformGstRate: Number,
+      rideGst: Number,
+      platformGst: Number,
+      waitingCharge: Number,
       distanceKm: { type: Number },
       pricePerKm: { type: Number },
       distanceFare: { type: Number },
