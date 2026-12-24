@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import Nav from "@/shared/components/Nav";
-import Footer from "@/shared/components/Footer";
 import styles from "./public-page.module.css";
 
 export function PublicPage({ children, contact = false }: { children: ReactNode; contact?: boolean }) {
@@ -10,7 +9,6 @@ export function PublicPage({ children, contact = false }: { children: ReactNode;
     <div className={styles.page}>
       <Nav />
       <main className={styles.main + (contact ? " " + styles.contactMain : "")}>{children}</main>
-      <Footer />
     </div>
   );
 }

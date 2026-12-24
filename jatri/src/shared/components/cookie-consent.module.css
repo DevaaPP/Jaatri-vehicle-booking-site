@@ -5,7 +5,7 @@
 /* A full first-visit prompt would cover the home search field on short phones. */
 @media (width < 48rem) and (height < 48rem) {
   .popup:not(.expanded) {
-    bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+    bottom: var(--mobile-tab-bar-clearance);
     padding: 2px 8px;
   }
 

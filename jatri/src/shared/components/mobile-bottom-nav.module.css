@@ -1,0 +1,31 @@
+/* Keep this surface opaque on browsers without blur support. The 88% tint
+   maintains readable labels against both light and dark underlying content. */
+.pill {
+  bottom: calc(.5rem + env(safe-area-inset-bottom, 0px));
+  background-color: var(--surface-raised);
+  box-shadow: 0 4px 18px rgb(0 0 0 / 15%);
+}
+
+@supports ((backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px))) {
+  .pill {
+    background-color: color-mix(in srgb, var(--surface-raised) 88%, transparent);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .pill {
+    background-color: var(--surface-raised);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .pill {
+    background-color: Canvas;
+    border-color: CanvasText;
+  }
+}

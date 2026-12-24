@@ -17,7 +17,6 @@ import { useSession } from "next-auth/react";
 import { useSelector } from "react-redux";
 import { RootState } from "@/redux/store";
 import Nav from "@/shared/components/Nav";
-import Footer from "@/shared/components/Footer";
 import { RideCardSkeleton } from "@/shared/components/skeletons/RideCardSkeleton";
 import TripDetailsModal from "@/features/booking/components/TripDetailsModal";
 import TripInvoiceModal from "@/features/booking/components/TripInvoiceModal";
@@ -310,10 +309,6 @@ export default function MyBookingsPage() {
         booking={selectedBookingForInvoice}
       />
 
-      {/* ══ AUTH MODAL ══ */}
-
-
-      <Footer />
     </div>
   );
 }

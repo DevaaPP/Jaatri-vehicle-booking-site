@@ -87,7 +87,7 @@ export default function CookieConsent() {
     <section
       ref={panel}
       aria-label="Cookie preferences"
-      className={`${styles.popup} ${panelExpanded ? styles.expanded : ""} fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-[39] mx-auto max-h-[60dvh] max-w-sm overflow-y-auto overscroll-contain rounded-xl border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-3 text-[var(--text-primary)] shadow-lg md:relative md:inset-auto md:z-20 md:mb-3 md:mt-[6.5rem] md:max-h-none md:w-[calc(100%-1.5rem)] md:max-w-[70rem] md:overflow-visible md:p-4 md:shadow-none ${deferOnMobile || occludedPath === pathname ? "max-md:hidden" : ""}`}
+      className={`${styles.popup} ${panelExpanded ? styles.expanded : ""} fixed inset-x-3 bottom-[var(--mobile-tab-bar-clearance)] z-[39] mx-auto max-h-[60dvh] max-w-sm overflow-y-auto overscroll-contain rounded-xl border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-3 text-[var(--text-primary)] shadow-lg md:relative md:inset-auto md:z-20 md:mb-3 md:mt-[6.5rem] md:max-h-none md:w-[calc(100%-1.5rem)] md:max-w-[70rem] md:overflow-visible md:p-4 md:shadow-none ${deferOnMobile || occludedPath === pathname ? "max-md:hidden" : ""}`}
       onKeyDown={(event) => {
         if (event.key === "Escape" && getComputedStyle(event.currentTarget).position === "fixed") {
           event.stopPropagation();

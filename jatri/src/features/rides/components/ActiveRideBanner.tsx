@@ -147,7 +147,7 @@ export default function ActiveRideBanner({
         initial={{ opacity: 0, y: 30 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: 30 }}
-        className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:bottom-5 right-3 left-3 sm:right-5 sm:left-auto sm:w-96 z-50"
+        className="fixed bottom-[var(--mobile-tab-bar-clearance)] md:bottom-5 right-3 left-3 sm:right-5 sm:left-auto sm:w-96 z-50"
       >
         <div className="bg-[#f3f8f6]/95 dark:bg-[#1a2d45]/95 text-[#142238] dark:text-[#f3f8f6] border border-[#b3c8ca] dark:border-[#4e697f] rounded-[16px] p-4 shadow-2xl backdrop-blur-md">
           <div className="flex items-center justify-between mb-2">
