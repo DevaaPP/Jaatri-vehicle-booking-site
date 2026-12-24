@@ -20,6 +20,7 @@ describe("Account destination page", () => {
     expect(html).not.toContain('href="/bookings"');
     expect(html).not.toContain('href="/book"');
     expect(html).toContain("Sign out");
+    for (const href of ["/privacy", "/terms", "/cookies"]) expect(html).toContain(`href="${href}"`);
     for (const href of ["/help/requests", "/safety", "/referral", "/profile/student-verification"]) expect(html).toContain(`href="${href}"`);
     expect(html).toContain("View profile");
     expect(html).not.toContain("My Rating");
