@@ -7,18 +7,28 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: jaatri-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-verify:
     name: Build & Verify Production App
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          node-version: 22
+          persist-credentials: false
+
+      - name: Setup Node.js 24 (Vercel production)
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
           cache: 'npm'
           cache-dependency-path: jatri/package-lock.json
 
@@ -27,10 +37,13 @@ jobs:
           cd jatri
           npm ci
 
-      - name: Run Next.js Typecheck & Lint
+      - name: Run Next.js Typecheck
         run: |
           cd jatri
           npm run typecheck
+
+      - name: Verify production release checker
+        run: node --test .github/scripts/verify-production.test.mjs
 
       - name: Start disposable MongoDB replica set
         run: |
@@ -64,24 +77,54 @@ jobs:
           NEXT_PUBLIC_SOCKET_SERVER: "https://socket.ridenow.com"
           NEXT_PUBLIC_SOCKET_SERVER_URL: "https://socket.ridenow.com"
 
+      - name: Setup Node.js 22 (gateway compatibility)
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: socketServer/package-lock.json
+
       - name: Verify Realtime Socket Service
         run: |
           cd socketServer
           npm ci
           npm test
 
-      - name: Trigger Vercel Deploy Hook (Optional)
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.VERCEL_DEPLOY_HOOK != ''
-        run: |
-          echo "Pinging Vercel Deploy Hook..."
-          curl -s -X POST "$VERCEL_DEPLOY_HOOK"
+  # Vercel's native Git integration creates a production build. Configure the
+  # Deployment Check "Build & Verify Production App" to hold domain assignment
+  # until that job succeeds. Do NOT select this post-promotion verification job.
+  verify-production:
+    name: Verify Live Production Release
+    if: github.repository == 'DevaaPP/Jaatri-vehicle-booking-site' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: build-and-verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Confirm exact healthy production revision
+        run: node .github/scripts/verify-production.mjs
+
+  # Retain an explicit legacy hook path for separately configured staging or
+  # Render services. Never trigger a duplicate Vercel build for production.
+  legacy-host-hooks:
+    name: Configured legacy deployment hooks
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: build-and-verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Vercel staging hook (optional)
+        if: github.repository != 'DevaaPP/Jaatri-vehicle-booking-site' && env.VERCEL_DEPLOY_HOOK != ''
         env:
           VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
-
-      - name: Trigger Render Deploy Hook (Optional)
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.RENDER_DEPLOY_HOOK != ''
-        run: |
-          echo "Pinging Render Deploy Hook..."
-          curl -s -X POST "$RENDER_DEPLOY_HOOK"
+        run: curl --fail --silent --show-error --max-time 20 --request POST "$VERCEL_DEPLOY_HOOK" --output /dev/null
+      - name: Render legacy hook (optional)
+        if: vars.RENDER_NATIVE_CD != 'true' && env.RENDER_DEPLOY_HOOK != ''
         env:
           RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: curl --fail --silent --show-error --max-time 20 --request POST "$RENDER_DEPLOY_HOOK" --output /dev/null
