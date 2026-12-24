@@ -1178,13 +1178,19 @@ export default function CheckoutContent() {
               <OptionalDetails title="Fare breakdown" description={activeQuote?.estimatedRoute && !bookingId ? "Includes estimated route distance" : "See charges and discounts"}>
                 <div className="space-y-1.5 text-xs text-[var(--text-secondary)] font-medium pt-2">
                   <div className="flex justify-between">
-                    <span>Base Flagdown Fare</span>
+                    <span>Base fare{computedBreakdown.baseIncludedKm !== undefined ? ` (first ${computedBreakdown.baseIncludedKm} km)` : ""}</span>
                     <span className="font-bold text-[var(--text-primary)]">₹{computedBreakdown.baseFare}</span>
                   </div>
                   <div className="flex justify-between text-[11px]">
-                    <span>Distance Charge ({computedBreakdown.distanceKm} km × ₹{computedBreakdown.pricePerKm}/km)</span>
+                    <span>Distance Charge ({computedBreakdown.billableDistanceKm ?? computedBreakdown.distanceKm} km × ₹{computedBreakdown.pricePerKm}/km)</span>
                     <span className="font-bold text-[var(--text-primary)]">₹{computedBreakdown.distanceFare}</span>
                   </div>
+              {computedBreakdown.timeFare > 0 && (
+                <div className="flex justify-between gap-2 text-[11px]">
+                  <span>Estimated travel time ({computedBreakdown.timeMinutes} min × ₹{computedBreakdown.pricePerMinute}/min)</span>
+                  <span className="font-bold text-[var(--text-primary)]">₹{computedBreakdown.timeFare.toFixed(2)}</span>
+                </div>
+              )}
                   {computedBreakdown.surgeAmount !== 0 && (
                     <div className="flex justify-between text-[11px] text-[var(--accent-vermilion)] font-bold">
                       <span>Rate adjustment ({computedBreakdown.surgeMultiplier}×)</span>
@@ -1192,13 +1198,19 @@ export default function CheckoutContent() {
                     </div>
                   )}
                   <div className="flex justify-between text-[11px]">
-                    <span>Platform Service Fee</span>
+                    <span>Platform fee{computedBreakdown.platformFeeRate !== undefined ? ` (${Math.round(computedBreakdown.platformFeeRate * 100)}%)` : ""}</span>
                     <span className="font-bold text-[var(--text-primary)]">₹{computedBreakdown.platformFee}</span>
                   </div>
                   <div className="flex justify-between text-[11px]">
-                    <span>GST{Number.isFinite(computedBreakdown.taxRate) ? ` (${new Intl.NumberFormat("en-IN", { style: "percent", maximumFractionDigits: 2 }).format(computedBreakdown.taxRate)})` : ""}</span>
-                    <span className="font-bold text-[var(--text-primary)]">₹{computedBreakdown.taxes}</span>
+                    <span>{computedBreakdown.rideGst !== undefined ? "Transport GST" : "GST"} ({new Intl.NumberFormat("en-IN", { style: "percent", maximumFractionDigits: 2 }).format(computedBreakdown.taxRate ?? 0.05)})</span>
+                    <span className="font-bold text-[var(--text-primary)]">₹{(computedBreakdown.rideGst ?? computedBreakdown.taxes).toFixed(2)}</span>
                   </div>
+              {computedBreakdown.platformGst !== undefined && (
+                <div className="flex justify-between gap-2 text-[11px]">
+                  <span>GST on platform fee ({new Intl.NumberFormat("en-IN", { style: "percent", maximumFractionDigits: 2 }).format(computedBreakdown.platformGstRate ?? 0.18)})</span>
+                  <span className="font-bold text-[var(--text-primary)]">₹{computedBreakdown.platformGst.toFixed(2)}</span>
+                </div>
+              )}
                   {computedBreakdown.isStudentDiscountApplied && (
                     <div className="flex justify-between text-[11px] text-emerald-700 dark:text-emerald-400 font-extrabold pt-1 border-t border-[var(--border-default)]">
                       <span>Student Pass discount</span>

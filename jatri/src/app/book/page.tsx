@@ -2045,13 +2045,19 @@ export default function BookPage() {
               className="pt-2.5 border-t border-[var(--border-default)] space-y-2 text-xs text-[var(--text-secondary)] font-medium"
             >
               <div className="flex justify-between">
-                <span>Base Fare</span>
+                <span>Base fare{currentBreakdown.baseIncludedKm !== undefined ? ` (first ${currentBreakdown.baseIncludedKm} km)` : ""}</span>
                 <span className="font-bold text-[var(--text-primary)]">₹{currentBreakdown.baseFare}</span>
               </div>
               <div className="flex justify-between text-[11px]">
-                <span>Distance Fare ({currentBreakdown.distanceKm} km × ₹{currentBreakdown.pricePerKm}/km)</span>
+                <span>Distance Fare ({currentBreakdown.billableDistanceKm ?? currentBreakdown.distanceKm} km × ₹{currentBreakdown.pricePerKm}/km)</span>
                 <span className="font-bold text-[var(--text-primary)]">₹{currentBreakdown.distanceFare}</span>
               </div>
+              {currentBreakdown.timeFare > 0 && (
+                <div className="flex justify-between gap-2 text-[11px]">
+                  <span>Estimated travel time ({currentBreakdown.timeMinutes} min × ₹{currentBreakdown.pricePerMinute}/min)</span>
+                  <span className="font-bold text-[var(--text-primary)]">₹{currentBreakdown.timeFare.toFixed(2)}</span>
+                </div>
+              )}
               {currentBreakdown.surgeAmount !== 0 && (
                 <div className="flex justify-between text-[11px] text-[var(--accent-gold)] font-bold">
                   <span>Rate adjustment ({currentBreakdown.surgeMultiplier}×)</span>
@@ -2059,13 +2065,19 @@ export default function BookPage() {
                 </div>
               )}
               <div className="flex justify-between text-[11px]">
-                <span>Platform Tech Fee</span>
+                <span>Platform fee{currentBreakdown.platformFeeRate !== undefined ? ` (${Math.round(currentBreakdown.platformFeeRate * 100)}%)` : ""}</span>
                 <span className="font-bold text-[var(--text-primary)]">₹{currentBreakdown.platformFee}</span>
               </div>
               <div className="flex justify-between text-[11px]">
-                <span>GST ({new Intl.NumberFormat("en-IN", { style: "percent", maximumFractionDigits: 2 }).format(currentBreakdown.taxRate)})</span>
-                <span className="font-bold text-[var(--text-primary)]">₹{currentBreakdown.taxes}</span>
-              </div>
+                <span>{currentBreakdown.rideGst !== undefined ? "Transport GST" : "GST"} ({new Intl.NumberFormat("en-IN", { style: "percent", maximumFractionDigits: 2 }).format(currentBreakdown.taxRate ?? 0.05)})</span>
+                    <span className="font-bold text-[var(--text-primary)]">₹{(currentBreakdown.rideGst ?? currentBreakdown.taxes).toFixed(2)}</span>
+                  </div>
+              {currentBreakdown.platformGst !== undefined && (
+                <div className="flex justify-between gap-2 text-[11px]">
+                  <span>GST on platform fee ({new Intl.NumberFormat("en-IN", { style: "percent", maximumFractionDigits: 2 }).format(currentBreakdown.platformGstRate ?? 0.18)})</span>
+                  <span className="font-bold text-[var(--text-primary)]">₹{currentBreakdown.platformGst.toFixed(2)}</span>
+                </div>
+              )}
               {currentBreakdown.isStudentDiscountApplied && (
                 <div className="flex justify-between text-[11px] text-[var(--text-primary)] font-bold pt-1 border-t border-[var(--border-default)] dark:border-[var(--border-interactive)]/50">
                   <span>🎓 Student Pass Discount (-10%)</span>

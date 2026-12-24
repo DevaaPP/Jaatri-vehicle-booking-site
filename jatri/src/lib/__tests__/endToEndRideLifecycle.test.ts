@@ -35,8 +35,8 @@ describe("Step 1: End-to-End Operational Ride Lifecycle Simulation", () => {
         expect(breakdown.distanceFare).toBeGreaterThan(0);
         expect(breakdown.taxes).toBeGreaterThanOrEqual(0);
         // Integrity: total equals baseFare + distanceFare + platformFee + taxes
-        expect(breakdown.totalFare).toBe(
-          breakdown.baseFare + breakdown.distanceFare + breakdown.platformFee + breakdown.taxes
+        expect(breakdown.totalFare).toBeCloseTo(
+          breakdown.baseFare + breakdown.distanceFare + breakdown.timeFare + breakdown.platformFee + breakdown.taxes + (breakdown.roundingAdjustment ?? 0)
         );
       });
     });

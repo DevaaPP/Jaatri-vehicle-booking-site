@@ -1,5 +1,8 @@
 "use client";
 
+import { DEFAULT_VEHICLE_RATES } from "@/lib/fareEngine";
+import { normalizeFareVehicle } from "@/lib/farePolicy";
+
 import { useEffect, useState } from "react";
 import axios from "axios";
 import { useParams, useRouter } from "next/navigation";
@@ -94,15 +97,9 @@ export default function AdminVehicleReviewPage() {
     </main>
   );
 
-  const standardRates: Record<string, { baseFare: number; pricePerKm: number; pricePerMinute: number; multiplier: number }> = {
-    bike:    { baseFare: 30,  pricePerKm: 8,   pricePerMinute: 1.5, multiplier: 1.0 },
-    auto:    { baseFare: 50,  pricePerKm: 12,  pricePerMinute: 2.0, multiplier: 1.2 },
-    car:     { baseFare: 80,  pricePerKm: 18,  pricePerMinute: 3.0, multiplier: 1.5 },
-    loading: { baseFare: 120, pricePerKm: 24,  pricePerMinute: 4.0, multiplier: 1.8 },
-    truck:   { baseFare: 180, pricePerKm: 30,  pricePerMinute: 5.0, multiplier: 2.2 },
-  };
+  const standardRates = DEFAULT_VEHICLE_RATES;
 
-  const vType = data.type || "car";
+  const vType = normalizeFareVehicle(data.type) || "car";
   const cfg = (rates && rates[vType.toLowerCase()]) || standardRates[vType.toLowerCase()] || standardRates.car;
 
   return (
@@ -144,9 +141,9 @@ export default function AdminVehicleReviewPage() {
           </Card>
 
           <Card title="Pricing Configuration (Standard)" icon={<IndianRupee size={18} />}>
-            <Info label="Base Fare" value={`₹${cfg.baseFare}`} />
-            <Info label="Price per KM" value={`₹${cfg.pricePerKm}`} />
-            <Info label="Price per Minute" value={`₹${cfg.pricePerMinute}`} />
+            <Info label={`Base fare (first ${cfg.baseIncludedKm} km)`} value={`₹${cfg.baseFare}`} />
+            <Info label="Extra distance rate" value={`₹${cfg.pricePerKm}`} />
+            <Info label="Estimated trip time rate" value={`₹${cfg.durationRatePerMinute}`} />
             <Info label="Multiplier" value={`${cfg.multiplier}x`} />
           </Card>
 

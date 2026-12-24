@@ -15,7 +15,7 @@ if (uri && !/^mongodb:\/\/127\.0\.0\.1:\d+\/coupon_fixture\?replicaSet=jafare$/.
 const it = uri ? test : test.skip;
 const terms = { code: "WELCOME", title: "Welcome fare", discountType: "fixed" as const, discountValue: 6, maximumDiscount: null };
 const base = calculateFareBreakdown("auto", 6);
-const applied = getAppliedCoupon(terms, base, false);
+const applied = getAppliedCoupon(terms, base, true);
 const discounted = applyCouponToBreakdown(base, applied);
 
 beforeAll(async () => {

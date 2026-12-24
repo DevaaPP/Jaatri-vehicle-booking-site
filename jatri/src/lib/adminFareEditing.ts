@@ -3,9 +3,12 @@ import { fareDistanceLimits, normalizeFareVehicle } from "./farePolicy";
 
 export const adminFareFields = {
   baseFare: { label: "Base fare (₹)", min: 0, max: 100000, step: "0.01" },
+  durationRatePerMinute: { label: "Estimated travel time rate (₹/min)", min: 0, max: 1000, step: "0.01" },
   pricePerKm: { label: "Distance rate (₹/km)", min: 0, max: 10000, step: "0.01" },
-  platformFee: { label: "Platform fee (₹)", min: 0, max: 100000, step: "0.01" },
-  taxRate: { label: "Tax rate (0.05 = 5%)", min: 0, max: 1, step: "0.0001" },
+  baseIncludedKm: { label: "Distance included in base fare (km)", min: 0, max: 9999, step: "0.1" },
+  platformFeeRate: { label: "Platform fee rate (0.05 = 5%)", min: 0, max: 1, step: "0.0001" },
+  rideGstRate: { label: "Transport GST rate (0.05 = 5%)", min: 0, max: 1, step: "0.0001" },
+  platformGstRate: { label: "Platform GST rate (0.18 = 18%)", min: 0, max: 1, step: "0.0001" },
   multiplier: { label: "Fare multiplier", min: 0.01, max: 10, step: "0.01" },
   minDistance: { label: "Minimum distance (km)", min: 0, max: 9999, step: "0.1" },
   maxDistance: { label: "Maximum distance (km)", min: 0.1, max: 9999, step: "0.1" },
@@ -36,5 +39,7 @@ export function validateAdminFareChange(input: unknown, current?: VehicleRateCon
   const rate = { ...(current ?? DEFAULT_VEHICLE_RATES[vehicle]), ...patch };
   const limits = fareDistanceLimits(vehicle, { [vehicle]: rate });
   if (!limits || limits.min > limits.max) throw new Error("Minimum distance exceeds the effective maximum for this class.");
+  if (rate.baseIncludedKm > limits.max) throw new Error("Included base distance exceeds the effective service range.");
+  if (Math.abs(rate.baseIncludedKm * 10 - Math.round(rate.baseIncludedKm * 10)) > 1e-8) throw new Error("Enter included distance in increments of 0.1 km.");
   return { vehicle, version: version as string | null, patch, reason, rate };
 }

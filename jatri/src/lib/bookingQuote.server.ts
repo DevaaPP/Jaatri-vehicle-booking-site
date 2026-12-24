@@ -107,15 +107,16 @@ export async function getBookingQuote(input: RouteInput, userId: string, user: F
   const isStudent = Boolean(user.isStudent && verification?.status === "verified" &&
     verification.expiresAt && new Date(verification.expiresAt).getTime() > Date.now());
   const student = isStudent ? await getStudentMonthlyStatus(userId, { readOnly: true }) : null;
+  const durationMinutes = Math.max(1, Math.round(Number.isFinite(duration) && duration > 0 ? duration : (distance / 25) * 60));
   const breakdown = calculateFareBreakdown(vehicle, distance, rates, undefined, 0, isStudent, undefined, student ? {
     remainingMonthlyAllowance: student.remainingAllowance,
     remainingMonthlyRides: student.remainingRides,
-  } : undefined, dues);
+  } : undefined, dues, durationMinutes);
 
   if (!breakdown.isStudentDiscountApplied) {
     const referral = await evaluateReferralDiscountForBooking({
       userId,
-      baseFare: breakdown.baseFare + breakdown.distanceFare,
+      baseFare: breakdown.baseFare + breakdown.distanceFare + breakdown.timeFare,
       readOnly: true,
     });
     const discount = Math.min(Math.max(0, breakdown.totalFare - dues), Math.max(0, Math.round(referral.discountAmount)));
@@ -127,8 +128,7 @@ export async function getBookingQuote(input: RouteInput, userId: string, user: F
     }
   }
 
-  const durationMinutes = Math.max(5, duration || breakdown.timeMinutes);
-  breakdown.timeMinutes = durationMinutes;
+
   let coupon;
   if (input.couponCode !== undefined && input.couponCode !== null && input.couponCode !== "") {
     try {
