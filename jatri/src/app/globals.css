@@ -512,3 +512,14 @@ html { scroll-padding-block-start: 6.25rem; scroll-padding-block-end: calc(4.5re
     to { transform: none; opacity: 1; }
   }
 }
+
+/* Account's phone shell is an app title bar, not a marketing site header. */
+@media (max-width: 767px) {
+  .jaatri-app-header {
+    background: var(--surface-raised);
+    border-bottom-color: var(--border-subtle);
+  }
+  .dark .jaatri-app-header {
+    background: var(--background);
+  }
+}

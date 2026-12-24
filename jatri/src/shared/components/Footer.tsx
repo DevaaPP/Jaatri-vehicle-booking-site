@@ -25,7 +25,16 @@ const sections = [
   ] },
 ];
 
-export default function Footer() {
+export default function Footer({ appSurface = false }: { appSurface?: boolean } = {}) {
+  if (appSurface) return (
+    <footer className="mx-auto w-full max-w-[56rem] px-4 pb-4 text-[var(--text-secondary)] sm:px-7" aria-label="Account information">
+      <div className="flex flex-wrap items-center gap-x-4 border-t border-[var(--border-subtle)] pt-2 text-sm">
+        {([["Privacy", "/privacy"], ["Terms", "/terms"], ["Help", "/contact"], ["Grievance", "/grievance"], ["Cookies", "/cookies"]] as const).map(([label, href]) =>
+          <Link key={href} href={href} className="inline-flex min-h-11 items-center font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]">{label}</Link>
+        )}
+      </div>
+    </footer>
+  );
 
   return (
     <footer className="relative bg-[#142238] text-[#fcfaef]">

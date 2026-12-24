@@ -20,20 +20,37 @@ describe("Account destination page", () => {
     expect(html).not.toContain('href="/bookings"');
     expect(html).not.toContain('href="/book"');
     expect(html).toContain("Sign out");
+    for (const href of ["/help/requests", "/safety", "/referral", "/profile/student-verification"]) expect(html).toContain(`href="${href}"`);
+    expect(html).toContain("View profile");
+    expect(html).not.toContain("My Rating");
+    expect(html).not.toContain("₹");
   });
   it("keeps device settings accessible for guests and offers sign in without implying saved data sync", () => {
     const html = render();
     expect(html).toContain('href="/settings"');
     expect(html).toContain("Sign in to access your account");
     expect(html).not.toContain("Sign out");
+    expect(html).not.toContain('href="/wallet"');
+    expect(html).not.toContain('href="/profile"');
+    expect(html).toContain('href="/contact"');
   });
   it("gives drivers their own wallet, and staff their matching dashboard only", () => {
     state.session = { status: "authenticated", data: { user: { name: "Fixture Vendor", role: "vendor" } } };
     expect(render()).toContain('href="/partner/wallet"');
     expect(render()).not.toContain('href="/wallet"');
+    expect(render()).not.toContain('href="/referral"');
     state.session = { status: "authenticated", data: { user: { name: "Fixture Support", role: "support" } } };
     expect(render()).toContain('href="/support/dashboard"');
     expect(render()).not.toContain('href="/admin/dashboard"');
     expect(render()).not.toContain('href="/wallet"');
+  });
+  it("does not flash signed-in data or account-changing actions during loading", () => {
+    state.session = { status: "loading", data: { user: { name: "Stale identity", role: "user" } } };
+    const html = render();
+    expect(html).toContain("Loading account");
+    expect(html).not.toContain("Stale identity");
+    expect(html).not.toContain("Sign out");
+    expect(html).not.toContain("Sign in to access");
+    expect(html).not.toContain('href="/referral"');
   });
 });

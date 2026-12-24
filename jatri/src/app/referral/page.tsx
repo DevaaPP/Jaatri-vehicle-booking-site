@@ -93,7 +93,7 @@ function ReferralContent() {
         </div>
       </main>
 
-      <Footer />
+      <Footer appSurface />
     </div>
   );
 }

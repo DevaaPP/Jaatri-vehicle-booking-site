@@ -613,7 +613,7 @@ export default function WalletPage() {
 
       </main>
 
-      <Footer />
+      <Footer appSurface />
     </div>
   );
 }
