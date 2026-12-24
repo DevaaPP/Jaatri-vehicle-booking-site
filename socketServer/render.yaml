@@ -3,8 +3,10 @@ services:
     name: ridenow-socket-server
     env: node
     plan: free
-    buildCommand: npm install
+    autoDeployTrigger: checksPass
+    buildCommand: npm ci
     startCommand: npm start
+    healthCheckPath: /health
     envVars:
       - key: PORT
         value: 8000

@@ -3,9 +3,9 @@ services:
     name: ridenow-web
     env: node
     rootDir: jatri
-    buildCommand: npm install && npm run build
+    buildCommand: npm ci && npm run build
     startCommand: npm start
-    autoDeploy: true
+    autoDeployTrigger: checksPass
     envVars:
       - key: NODE_ENV
         value: production
@@ -14,9 +14,10 @@ services:
     name: ridenow-socket
     env: node
     rootDir: socketServer
-    buildCommand: npm install
+    buildCommand: npm ci
     startCommand: npm start
-    autoDeploy: true
+    autoDeployTrigger: checksPass
+    healthCheckPath: /health
     envVars:
       - key: PORT
         value: 5000
