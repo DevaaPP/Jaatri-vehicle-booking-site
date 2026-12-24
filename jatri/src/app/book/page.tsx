@@ -368,6 +368,8 @@ export default function BookPage() {
   const [dropLng,   setDropLng]   = useState<number | null>(null);
   const [locating,  setLocating]  = useState(false);
   const [userCoords, setUserCoords] = useState<[number, number] | null>(null);
+  const [userLocationApproximate, setUserLocationApproximate] = useState(false);
+  const [locationFocusVersion, setLocationFocusVersion] = useState(0);
   const [locationError, setLocationError] = useState<string | null>(null);
   const pickupLocationRequest = useRef<AbortController | null>(null);
   const pickupIntent = useRef(false);
@@ -946,6 +948,15 @@ export default function BookPage() {
 
     setLocating(false);
     if (result.kind !== "accurate") {
+      // A coarse fix may define the map viewport, but never becomes a pickup.
+      if (result.kind === "approximate") {
+        setUserCoords([result.position.coords.latitude, result.position.coords.longitude]);
+        setUserLocationApproximate(true);
+        setLocationFocusVersion(value => value + 1);
+      } else if (result.kind !== "cancelled") {
+        setUserCoords(null);
+        setUserLocationApproximate(false);
+      }
       pickupLocationRequest.current = null;
       setLocationStatus("");
       if (result.kind !== "cancelled") {
@@ -962,6 +973,8 @@ export default function BookPage() {
     const fallback = "Current location";
     const coordinates: [number, number] = [lat, lng];
     setUserCoords(coordinates);
+    setUserLocationApproximate(false);
+    setLocationFocusVersion(value => value + 1);
     setPickupLat(lat);
     setPickupLng(lng);
     setPickup(fallback);
@@ -2378,6 +2391,8 @@ export default function BookPage() {
           pickupCoords={memoizedPickupCoords}
           dropCoords={memoizedDropCoords}
           userCoords={userCoords}
+          userLocationApproximate={userLocationApproximate}
+          locationFocusVersion={locationFocusVersion}
           onChange={handleMapChange}
           onCoordinatesChange={handleCoordinatesChange}
           onDistance={setRouteDistance}
@@ -2404,6 +2419,8 @@ export default function BookPage() {
               pickupCoords={memoizedPickupCoords}
               dropCoords={memoizedDropCoords}
               userCoords={userCoords}
+              userLocationApproximate={userLocationApproximate}
+              locationFocusVersion={locationFocusVersion}
               onChange={handleMapChange}
               onCoordinatesChange={handleCoordinatesChange}
               onDistance={setRouteDistance}
@@ -2451,6 +2468,8 @@ export default function BookPage() {
                 pickupCoords={memoizedPickupCoords}
                 dropCoords={memoizedDropCoords}
                 userCoords={userCoords}
+                userLocationApproximate={userLocationApproximate}
+                locationFocusVersion={locationFocusVersion}
                 onChange={handleMapChange}
                 onCoordinatesChange={handleCoordinatesChange}
                 onDistance={setRouteDistance}
@@ -2490,6 +2509,8 @@ export default function BookPage() {
                 pickupCoords={memoizedPickupCoords}
                 dropCoords={memoizedDropCoords}
                 userCoords={userCoords}
+                userLocationApproximate={userLocationApproximate}
+                locationFocusVersion={locationFocusVersion}
                 onChange={handleMapChange}
                 onCoordinatesChange={handleCoordinatesChange}
                 onDistance={setRouteDistance}

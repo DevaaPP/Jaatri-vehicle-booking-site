@@ -78,7 +78,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 0;
+  padding: 0 0 12px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -104,7 +104,17 @@ button.locationMarker:focus-visible { background: var(--surface-subtle); }
 .markerSymbol { inline-size: 9px; block-size: 9px; flex: none; border: 2px solid #142238; border-radius: 50%; background: #91f2ce; }
 [data-marker="drop"] .markerSymbol { border: 2px solid currentColor; background: transparent; border-radius: 1px; }
 [data-marker="stop"] .markerSymbol { border-color: currentColor; background: transparent; border-radius: 0; rotate: 45deg; }
-.markerAnchor { inline-size: 8px; block-size: 8px; margin-top: 4px; border-radius: 50%; border: 1px solid #f3f8f6; background: #142238; box-shadow: 0 0 0 1px #142238; }
+/* Marker bottom anchor is the real geographical point. The badge sits
+   above it and never substitutes the label's centre for the coordinate. */
+.markerAnchor {
+  position: absolute; inset-block-end: 0; inset-inline-start: 50%;
+  transform: translate(-50%, 50%); inline-size: 13px; block-size: 13px;
+  border-radius: 50%; border: 2px solid #fff; background: #176bc5;
+  box-shadow: 0 0 0 2px #123f71;
+  pointer-events: none;
+}
+[data-marker="drop"] .markerAnchor { border-radius: 3px; background: #142238; box-shadow: 0 0 0 2px #142238; }
+[data-marker="stop"] .markerAnchor { border-radius: 2px; transform: translate(-50%, 50%) rotate(45deg); background: #315b72; }
 .vehicleMarker { z-index: 5; display: grid; justify-items: center; }
 .vehicle {
   display: block;
@@ -125,7 +135,15 @@ button.locationMarker:focus-visible { background: var(--surface-subtle); }
 @media (prefers-reduced-motion: no-preference) {
   .vehicleMarker:not(.nearby) .vehicle { transition: transform 150ms ease-out; }
 }
-.gps { z-index: 3; width: 17px; height: 17px; border: 2px solid #f3f8f6; border-radius: 50%; background: #315b72; box-shadow: 0 0 0 1px #142238, 0 0 0 6px rgb(49 91 114 / .25); }
+.gps {
+  z-index: 3; width: 20px; height: 20px; border: 3px solid #fff;
+  border-radius: 50%; background: #176bc5;
+  box-shadow: 0 0 0 1px #123f71, 0 0 0 10px rgb(23 107 197 / .22);
+}
+.gps[data-approximate="true"] {
+  background: #fff; border: 3px dashed #176bc5;
+  box-shadow: 0 0 0 12px rgb(23 107 197 / .17);
+}
 .eta { position: absolute; bottom: calc(100% + 7px); padding: .25rem .45rem; line-height: 1; font-size: .75rem; white-space: nowrap; color: var(--text-primary); background: var(--surface-raised); border: 1px solid var(--border-interactive); border-radius: 5px; font-weight: 700; box-shadow: var(--map-shadow); }
 @media (max-height: 540px) { .controls:not(.topControls) { grid-auto-flow: column; align-items: end; } }
 @media (max-height: 380px) { .zoom { display: flex; } .zoom .button:first-child { border-radius: 8px 0 0 8px; } .zoom .button:last-child { border-radius: 0 8px 8px 0; border-top: 1px solid var(--border-interactive); border-left: 0; } }

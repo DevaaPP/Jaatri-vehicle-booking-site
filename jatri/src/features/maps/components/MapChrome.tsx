@@ -155,14 +155,12 @@ export function makeLocationMarker(kind: "pickup" | "drop" | "stop", location?: 
   label.textContent = address || name;
   badge.append(symbol, label);
   el.append(badge);
-  // Booking endpoints are already identified by the blue map treatment.
-  // Keep point anchors for passive ride labels and intermediate stops only.
-  if (!onClick) {
-    const anchor = document.createElement("span");
-    anchor.className = styles.markerAnchor;
-    anchor.setAttribute("aria-hidden", "true");
-    el.append(anchor);
-  }
+  // Anchor the glyph exactly at its geographical coordinate, whether the
+  // marker is interactive or a passive route preview.
+  const anchor = document.createElement("span");
+  anchor.className = styles.markerAnchor;
+  anchor.setAttribute("aria-hidden", "true");
+  el.append(anchor);
   return el;
 }
 
@@ -172,11 +170,12 @@ export function refreshLocationMarker(marker: HTMLElement, next: HTMLElement) {
   marker.setAttribute("aria-label", next.getAttribute("aria-label") || "");
 }
 
-export function gpsMarker() {
+export function gpsMarker(approximate = false) {
   const el = document.createElement("div");
   el.className = styles.gps;
   el.setAttribute("role", "img");
-  el.setAttribute("aria-label", "Your location");
+  el.dataset.approximate = String(approximate);
+  el.setAttribute("aria-label", approximate ? "Approximate device location" : "Your location");
   return el;
 }
 
