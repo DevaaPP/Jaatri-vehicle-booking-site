@@ -28,6 +28,21 @@ describe("mobile navigation glass", () => {
     expect(contrast(ice, darkWorst)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("moves one full-cell indicator with a 4–5px inset, only by transform", () => {
+    expect(css).toContain("width: calc(100% / var(--tab-count) - 10px)");
+    expect(css).toContain("left: 5px");
+    expect(css).toContain("top: 24px");
+    expect(css).toContain("bottom: 5px");
+    expect(css).toContain("transition: transform 170ms");
+    expect(css).toContain("prefers-reduced-motion: reduce");
+    expect(css).toContain(".selection, .icon, .mainAction { transition: none; }");
+  });
+  it("centers the central icon and label as a single circular group", () => {
+    expect(css).toContain("width: clamp(60px, calc(100% - 6px), 70px)");
+    expect(css).toContain("aspect-ratio: 1");
+    expect(css).toContain(".mainAction .label");
+    expect(css).toContain("justify-content: center");
+  });
   it("uses real backdrop filtering and preserves opaque accessibility fallbacks", () => {
     expect(css).toContain("backdrop-filter: blur(14px) saturate(135%)");
     expect(css).toContain("-webkit-backdrop-filter: blur(14px) saturate(135%)");
