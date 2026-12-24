@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion, useReducedMotion } from "framer-motion";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { CalendarDays, Car, ClipboardList, Compass, House, Navigation, UserRound, Wallet, type LucideIcon } from "lucide-react";
 import { LocalizedText } from "@/context/LanguageContext";
 import { useSelector } from "react-redux";
@@ -31,45 +31,113 @@ const partnerTabs: Tab[] = [
   { href: "/partner/wallet", label: "Wallet", key: "wallet", Icon: Wallet },
 ];
 
+// Keep the selected destination distinct from a navigation intent. The latter
+// supplies immediate feedback while Next.js resolves a route.
+function matches(tab: Tab, path: string) {
+  return tab.key === "account" ? isAccountDestination(path) :
+    (tab.active || [tab.href.split("?")[0]]).includes(path);
+}
+
 export default function MobileBottomNav() {
   const pathname = usePathname();
   const user = useSelector((state: RootState) => state.user.userData);
   const { data: session, status } = useSession();
-  const reduceMotion = useReducedMotion();
   if (!pathname || !showsMobileBottomNav(pathname)) return null;
 
-  // Only a confirmed session can unlock private tabs. Redux may still contain
-  // the previous account while sign-out or session hydration is in progress.
+  // Only a confirmed session can unlock private tabs.
   const authenticated = status === "authenticated" && Boolean(session?.user);
   const partner = authenticated && ((user || session?.user)?.role === "vendor" || /^\/partners?(?:\/|$)/.test(pathname));
   const tabs = !authenticated ? guestTabs : partner ? partnerTabs : riderTabs;
-  const selectionId = !authenticated ? "guest-tab-selection" : partner ? "driver-tab-selection" : "rider-tab-selection";
+  return <BottomPill key={!authenticated ? "guest" : partner ? "partner" : "rider"}
+    tabs={tabs} pathname={pathname} authenticated={authenticated} partner={partner} />;
+}
+
+function BottomPill({ tabs, pathname, authenticated, partner }: {
+  tabs: Tab[]; pathname: string; authenticated: boolean; partner: boolean;
+}) {
+  const navRef = useRef<HTMLElement>(null);
+  const [width, setWidth] = useState(0);
+  const [intent, setIntent] = useState<string | null>(null);
+  const timeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const current = tabs.findIndex(tab => matches(tab, pathname));
+  const pending = intent ? tabs.findIndex(tab => tab.key === intent) : -1;
+  const selected = pending >= 0 ? pending : current;
+
+  useLayoutEffect(() => {
+    const node = navRef.current;
+    if (!node) return;
+    const measure = () => setWidth(node.getBoundingClientRect().width);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  // Reconcile the visual choice in the same render as the route commit.
+  // The guarded state adjustment avoids an extra effect-driven render.
+  if (intent && pending === current && current >= 0) setIntent(null);
+
+  useEffect(() => {
+    const reset = () => {
+      if (timeout.current) clearTimeout(timeout.current);
+      setIntent(null);
+    };
+    window.addEventListener("popstate", reset);
+    return () => {
+      window.removeEventListener("popstate", reset);
+      if (timeout.current) clearTimeout(timeout.current);
+    };
+  }, []);
+
+  const select = (key: string) => {
+    if (timeout.current) clearTimeout(timeout.current);
+    setIntent(key);
+    // If navigation is interrupted or fails, restore the committed selection.
+    timeout.current = setTimeout(() => setIntent(null), 3000);
+  };
+
+  const path = width >= 220 ? sculptedPillPath(width) : "";
+  const variables = {
+    "--tab-count": tabs.length,
+    "--selected-index": Math.max(selected, 0),
+    ...(path ? { "--pill-clip": `path("${path}")` } : {}),
+  } as CSSProperties;
+
   return <>
     <div aria-hidden className="pointer-events-none h-[var(--mobile-tab-bar-clearance)] w-full shrink-0 md:hidden" />
-    <nav
+    <nav ref={navRef}
       aria-label={partner ? "Partner mobile navigation" : "Mobile navigation"}
-      className={`${styles.pill} fixed inset-x-2 z-40 mx-auto rounded-full border border-[var(--border-default)] px-2 py-1 text-[var(--text-primary)] md:hidden ${authenticated ? "max-w-lg" : "max-w-sm"}`}
+      className={`${styles.pill} fixed inset-x-2 z-40 mx-auto text-[var(--text-primary)] md:hidden ${authenticated ? "max-w-lg" : "max-w-sm"}`}
+      style={variables}
     >
-      <div className={`mx-auto grid min-h-15 items-stretch gap-1 ${authenticated ? "grid-cols-5" : "grid-cols-3"}`}>
-        {tabs.map(({ href, label, key, Icon, active }) => {
-          const current = key === "account" ? isAccountDestination(pathname) : (active || [href]).includes(pathname);
-          const bookAction = key === "book";
-          const mainAction = bookAction || key === "activeRide";
-          return <Link href={href} key={href} aria-current={current ? pathname === href ? "page" : "location" : undefined}
-            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-full px-0.5 text-center text-[11px] leading-tight focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)] text-[var(--text-primary)] motion-safe:transition-transform motion-safe:duration-150 motion-safe:active:scale-95 ${current ? "font-bold" : "font-semibold"}`}
+      <div aria-hidden="true" className={styles.glass} />
+      {path && <svg aria-hidden="true" className={styles.outline} width={width} height="84" viewBox={`0 0 ${width} 84`}>
+        <path d={path} fill="none" />
+      </svg>}
+      <div aria-hidden="true" className={styles.selection} data-visible={selected >= 0} />
+      <div className={`${styles.tabs} grid ${authenticated ? "grid-cols-5" : "grid-cols-3"}`}>
+        {tabs.map(({ href, label, key, Icon }, index) => {
+          const mainAction = key === "book" || key === "activeRide";
+          return <Link href={href} key={href} aria-current={index === current ? pathname === href.split("?")[0] ? "page" : "location" : undefined}
+            onNavigate={() => select(key)}
+            data-selected={index === selected}
+            className={`${styles.tab} ${mainAction ? styles.mainTab : ""} rounded-full text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)]`}
           >
-            <span className={`relative flex items-center justify-center rounded-full ${bookAction ? "size-11" : "h-7 w-10"} ${mainAction ? "bg-[var(--action-bg)] text-[var(--action-fg)]" : ""}`}>
-              {current && !mainAction && (reduceMotion
-                ? <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-full bg-[var(--surface-subtle)]" />
-                : <motion.span aria-hidden="true" layoutId={selectionId} initial={false}
-                    transition={{ layout: { type: "spring", stiffness: 500, damping: 42, mass: 0.7 } }}
-                    className="pointer-events-none absolute inset-0 rounded-full bg-[var(--surface-subtle)]" />)}
-              <Icon className="relative z-10" size={bookAction ? 23 : 19} strokeWidth={current ? 2.35 : 1.8} aria-hidden />
+            <span className={`${styles.icon} ${mainAction ? "bg-[var(--action-bg)] text-[var(--action-fg)]" : ""}`}>
+              <Icon size={mainAction ? 24 : 21} strokeWidth={index === selected ? 2.5 : 1.9} aria-hidden />
             </span>
-            <LocalizedText id={`nav.${key}`} fallback={label} />
+            <span className={styles.label}><LocalizedText id={`nav.${key}`} fallback={label} /></span>
           </Link>;
         })}
       </div>
     </nav>
   </>;
+}
+
+// One continuous outline, with tangentially rounded shoulders rising toward
+// the central action. The curve has fixed pixel dimensions at every width.
+export function sculptedPillPath(width: number) {
+  const c = width / 2;
+  return `M 32.5 20 H ${c - 43} C ${c - 35} 20 ${c - 37} 1 ${c} 1 C ${c + 37} 1 ${c + 35} 20 ${c + 43} 20 H ${width - 32.5} A 31.5 31.5 0 0 1 ${width - 32.5} 83 H 32.5 A 31.5 31.5 0 0 1 32.5 20 Z`;
 }

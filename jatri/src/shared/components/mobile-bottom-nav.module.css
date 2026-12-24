@@ -1,39 +1,118 @@
-/* Opaque without backdrop filtering. Use noticeably translucent, theme-aware
-   glass when supported; primary text remains readable over worst-case content. */
+/* One persistent glass surface; only the selection moves on tab changes.
+   A fixed-size raised action keeps the silhouette consistent at every width. */
 .pill {
   --glass-fill: rgba(255, 255, 255, .58);
-  --glass-edge: rgba(255, 255, 255, .75);
+  --glass-edge: rgba(180, 200, 205, .8);
   bottom: calc(.5rem + env(safe-area-inset-bottom, 0px));
-  background-color: var(--surface-raised);
-  box-shadow: 0 4px 18px rgb(0 0 0 / 15%);
+  height: 84px;
 }
-
 :global(.dark) .pill {
   --glass-fill: rgba(30, 49, 74, .72);
-  --glass-edge: rgba(255, 255, 255, .18);
+  --glass-edge: rgba(255, 255, 255, .24);
 }
 
+.glass {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-color: var(--surface-raised);
+  border-radius: 32px;
+  clip-path: var(--pill-clip, inset(20px 0 0 round 32px));
+}
+.outline {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  stroke: var(--glass-edge);
+  stroke-width: 1.25;
+  filter: drop-shadow(0 4px 5px rgb(0 0 0 / 22%));
+}
 @supports ((backdrop-filter: blur(14px)) or (-webkit-backdrop-filter: blur(14px))) {
-  .pill {
+  .glass {
     background-color: var(--glass-fill);
     -webkit-backdrop-filter: blur(14px) saturate(135%);
     backdrop-filter: blur(14px) saturate(135%);
-    box-shadow: 0 5px 20px rgb(0 0 0 / 14%), inset 0 1px 0 var(--glass-edge);
   }
 }
 
+/* The highlight fills the entire cell, including its label. A 4–5px
+   inset from the sculpted outer edge and neighboring cells. */
+.selection {
+  position: absolute;
+  top: 24px;
+  bottom: 5px;
+  left: 5px;
+  width: calc(100% / var(--tab-count) - 10px);
+  border-radius: 27.5px;
+  background: var(--surface-subtle);
+  pointer-events: none;
+  transform: translate3d(calc(var(--selected-index) * (100% + 10px)), 0, 0);
+  transition: transform 170ms cubic-bezier(.2, .75, .25, 1), opacity 100ms ease-out;
+  opacity: 1;
+}
+.selection[data-visible="false"] { opacity: 0; }
+
+.tabs {
+  position: relative;
+  height: 100%;
+  align-items: stretch;
+}
+.tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  margin-top: 20px;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 11px;
+  line-height: 1.12;
+  font-weight: 600;
+  text-align: center;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.tab[data-selected="true"] { font-weight: 700; }
+.icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 27px;
+  width: 36px;
+  transition: transform 110ms ease-out;
+}
+.tab:active .icon { transform: scale(.91); }
+.label { max-width: 100%; overflow-wrap: anywhere; padding-inline: 2px; }
+.mainTab {
+  margin-top: 0;
+  justify-content: flex-start;
+  padding-top: 5px;
+  gap: 4px;
+}
+.mainTab .icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .selection, .icon { transition: none; }
+  .tab:active .icon { transform: none; }
+}
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .pill {
+  .outline { filter: none; }
+  .glass {
     background-color: var(--surface-raised);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    box-shadow: none;
   }
 }
-
 @media (forced-colors: active) {
-  .pill {
-    background-color: Canvas;
-    border-color: CanvasText;
-  }
+  .glass { background-color: Canvas; }
+  .outline { stroke: CanvasText; }
+  .selection { background: Highlight; forced-color-adjust: none; }
+  .tab[data-selected="true"] { color: HighlightText; }
+  .mainTab .icon { background: ButtonFace; color: ButtonText; border: 1px solid ButtonText; }
 }
