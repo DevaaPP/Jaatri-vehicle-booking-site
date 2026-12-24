@@ -75,6 +75,25 @@
   touch-action: manipulation;
 }
 .tab[data-selected="true"] { font-weight: 700; }
+/* Separate a navigation in progress from the committed selection. A short,
+   quiet cue avoids flashing the entire pill or falsely selecting the target. */
+.tab[data-pending="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  width: 12px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--focus-ring);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tab[data-pending="true"]::after { animation: pending-route 900ms ease-in-out 3; }
+}
+@keyframes pending-route {
+  0%, 100% { transform: scaleX(.55); opacity: .5; }
+  50% { transform: scaleX(1); opacity: 1; }
+}
 .icon {
   display: flex;
   align-items: center;

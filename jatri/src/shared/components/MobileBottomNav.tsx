@@ -31,8 +31,8 @@ const partnerTabs: Tab[] = [
   { href: "/partner/wallet", label: "Wallet", key: "wallet", Icon: Wallet },
 ];
 
-// Keep the selected destination distinct from a navigation intent. The latter
-// supplies immediate feedback while Next.js resolves a route.
+// The selected destination remains authoritative to the committed route.
+// Navigation intent receives its own immediate pending cue.
 function matches(tab: Tab, path: string) {
   return tab.key === "account" ? isAccountDestination(path) :
     (tab.active || [tab.href.split("?")[0]]).includes(path);
@@ -61,7 +61,9 @@ function BottomPill({ tabs, pathname, authenticated, partner }: {
   const timeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const current = tabs.findIndex(tab => matches(tab, pathname));
   const pending = intent ? tabs.findIndex(tab => tab.key === intent) : -1;
-  const selected = pending >= 0 ? pending : current;
+  // Do not let a pending route impersonate the page that is actually visible.
+  // The indicator glides on route commit; a separate pending cue acknowledges taps.
+  const selected = current;
 
   useLayoutEffect(() => {
     const node = navRef.current;
@@ -122,6 +124,8 @@ function BottomPill({ tabs, pathname, authenticated, partner }: {
           return <Link href={href} key={href} aria-current={index === current ? pathname === href.split("?")[0] ? "page" : "location" : undefined}
             onNavigate={() => select(key)}
             data-selected={index === selected}
+            data-pending={index === pending && pending !== current}
+            aria-busy={index === pending && pending !== current ? true : undefined}
             className={`${styles.tab} ${mainAction ? styles.mainTab : ""} rounded-full text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)]`}
           >
             {mainAction ? <span className={`${styles.mainAction} bg-[var(--action-bg)] text-[var(--action-fg)]`}>
@@ -134,6 +138,7 @@ function BottomPill({ tabs, pathname, authenticated, partner }: {
           </Link>;
         })}
       </div>
+      <span className="sr-only" role="status">{pending >= 0 && pending !== current ? `Opening ${tabs[pending].label}…` : ""}</span>
     </nav>
   </>;
 }

@@ -20,7 +20,10 @@ const mocks = vi.hoisted(() => ({
   bookingFind: vi.fn(),
   bookingCreate: vi.fn(),
   emit: vi.fn(),
+  after: vi.fn(),
+  push: vi.fn(),
 }));
+vi.mock("next/server", async (importOriginal) => ({ ...await importOriginal<typeof import("next/server")>(), after: mocks.after }));
 vi.mock("@/auth", () => ({ auth: mocks.authenticate }));
 const reserve = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/h3OfferReservation", () => ({ withH3OfferReservation: reserve }));
@@ -37,7 +40,7 @@ vi.mock("@/lib/studentDiscountEngine", () => ({
   undoUnattachedStudentDiscount: mocks.undoReservation,
 }));
 vi.mock("@/lib/driverMatchingEngine", () => ({ findEligibleCandidates: mocks.match }));
-vi.mock("@/lib/webPush", () => ({ sendPushToUser: vi.fn() }));
+vi.mock("@/lib/webPush", () => ({ sendPushToUser: mocks.push }));
 vi.mock("@/lib/socketServerEmit", () => ({ emitSocketEvent: mocks.emit }));
 vi.mock("@/lib/rateLimit", () => ({ rateLimiter: { check: () => ({ allowed: true }) } }));
 vi.mock("@/models/user.model", () => ({ default: {
@@ -50,7 +53,7 @@ vi.mock("@/models/vehicle.model", () => ({ default: { findById: () => ({ lean: (
 vi.mock("@/models/booking.model", () => ({ default: {
   findOne: () => ({ sort: mocks.bookingFind }),
   create: mocks.bookingCreate,
-  findById: () => ({ populate: () => ({ populate: () => ({ lean: () => null }) }) }),
+  findById: () => ({ populate: () => ({ populate: () => ({ lean: () => null }) }), select: () => ({ lean: () => ({ status: "requested", driver: "test-driver", candidateDrivers: ["test-driver"] }) }) }),
 } }));
 
 const route = {
@@ -190,10 +193,30 @@ describe("server fare quote and booking", () => {
       dispatchAttemptStartedAt: expect.any(Date), dispatchSearchStartedAt: expect.any(Date),
     })], { session: { mockSession: 1 } });
     expect(mocks.emit).toHaveBeenCalledTimes(1);
+    expect(mocks.after).toHaveBeenCalledTimes(1);
+    expect(mocks.push).not.toHaveBeenCalled();
+    await mocks.after.mock.calls[0][0]();
+    expect(mocks.push).toHaveBeenCalledTimes(1);
     const [[offer]] = mocks.emit.mock.calls;
     expect(offer).toMatchObject({ userId: "test-driver", event: "new-booking" });
     expect(offer.data).not.toHaveProperty("pickupOtp");
     expect(offer.data).not.toHaveProperty("shareToken");
+  });
+
+  it("returns a durable booking before slow gateway or push notifications finish", async () => {
+    let resolveSocket!: (value: boolean) => void;
+    mocks.emit.mockReturnValue(new Promise<boolean>(resolve => { resolveSocket = resolve; }));
+    const {quote} = await (await requestQuote(makeRequest("/api/booking/quote", route))).json();
+    expect(quote.routePreview).toMatchObject({coordinates: road.geojsonCoords, approximate: false});
+    const response = await createBooking(makeRequest("/api/booking/create", { ...route, expectedFare: quote.breakdown.totalFare }));
+    expect(response.status).toBe(201);
+    expect(mocks.bookingCreate).toHaveBeenCalledTimes(1);
+    expect(mocks.after).toHaveBeenCalledTimes(1);
+    expect(mocks.push).not.toHaveBeenCalled();
+    const background = mocks.after.mock.calls[0][0]();
+    resolveSocket(true);
+    await background;
+    expect(mocks.push).toHaveBeenCalledTimes(1);
   });
 
   it("returns 401 before reading rates for an unauthenticated quote", async () => {

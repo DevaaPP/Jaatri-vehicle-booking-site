@@ -60,5 +60,6 @@ export interface BookingFareQuote {
   breakdown: IFareBreakdown;
   durationMinutes: number;
   estimatedRoute: boolean;
+  routePreview?: { coordinates: [number, number][]; distanceKm: number; durationMinutes: number; approximate: boolean };
   coupon?: AppliedCoupon;
 }

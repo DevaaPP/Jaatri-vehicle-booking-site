@@ -5,6 +5,7 @@ import * as maplibregl from "maplibre-gl";
 import { motion, AnimatePresence, MotionConfig } from "framer-motion";
 import { RotateCcw, MapPin, Check, X, Loader2 } from "lucide-react";
 import { UBER_MINIMAL_MAP_STYLE } from "@/lib/mapConfig";
+import { bookingCameraTarget, INDIA_MAP_OVERVIEW, isBookingPoint } from "../bookingCamera";
 import { GlidingSelection, SelectionPill } from "@/shared/components/GlidingSelection";
 import { applyMapPalette, fitMapPadding, gpsMarker, labelMap, makeLocationMarker, makeVehicleMarker, MapAttribution, MapControls, mapFrame, MapUnavailable, observeMapSize, prepareMapRuntime, refreshLocationMarker } from "./MapChrome";
 
@@ -14,6 +15,8 @@ type Props = {
   pickupCoords?: [number, number] | null;
   dropCoords?: [number, number] | null;
   userCoords?: [number, number] | null;
+  userLocationApproximate?: boolean;
+  locationFocusVersion?: number;
   onDistance?: (km: number) => void;
   onChange?: (
     pickup: string,
@@ -37,6 +40,8 @@ type Props = {
   hideMapControls?: boolean;
   compactRouteSummary?: boolean;
   showRouteSummary?: boolean;
+  readOnly?: boolean;
+  lockedRoute?: { coordinates: [number, number][]; distanceKm: number; durationMinutes: number; approximate: boolean };
   selectionMode?: "none" | "pickup" | "drop";
   onSelectionModeChange?: (mode: "none" | "pickup" | "drop") => void;
   onConfirmPinSelection?: (
@@ -53,6 +58,8 @@ export default function RouteMap({
   pickupCoords,
   dropCoords,
   userCoords,
+  userLocationApproximate = false,
+  locationFocusVersion = 0,
   onDistance,
   onChange,
   onCoordinatesChange,
@@ -62,6 +69,8 @@ export default function RouteMap({
   hideMapControls = false,
   compactRouteSummary = false,
   showRouteSummary = true,
+  readOnly = false,
+  lockedRoute,
   selectionMode,
   onSelectionModeChange,
   onConfirmPinSelection,
@@ -71,7 +80,8 @@ export default function RouteMap({
   const [readyMap, setReadyMap] = useState<maplibregl.Map | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const pendingRouteRef = useRef<{ key: string; controller: AbortController } | null>(null);
-  const initialPickupRef = useRef(pickupCoords);
+  const initialCameraRef = useRef(bookingCameraTarget(pickupCoords, null, userCoords ?? dropCoords, userLocationApproximate) ?? INDIA_MAP_OVERVIEW);
+  const lastSingleFocus = useRef<string | null>(null);
   const [approximateRoute, setApproximateRoute] = useState(false);
 
   const userLocationMarkerRef = useRef<maplibregl.Marker | null>(null);
@@ -173,9 +183,7 @@ export default function RouteMap({
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
 
-    const initialPickup = initialPickupRef.current;
-    const initialCenter: [number, number] = initialPickup ? [initialPickup[1], initialPickup[0]] : [91.7516, 26.1884]; // Guwahati default [lng, lat]
-    const initialZoom = initialPickup ? 13.5 : 12;
+    const { center: initialCenter, zoom: initialZoom } = initialCameraRef.current;
 
     let map: maplibregl.Map;
     try {
@@ -703,7 +711,7 @@ export default function RouteMap({
     const map = mapRef.current;
     if (!map) return;
 
-    const createEndpoint = (kind: "pickup" | "drop", address: string) => makeLocationMarker(kind, address, () => {
+    const createEndpoint = (kind: "pickup" | "drop", address: string) => makeLocationMarker(kind, address, readOnly ? undefined : () => {
       setActivePinMode(kind);
       onSelectionModeChange?.(kind);
     });
@@ -738,12 +746,29 @@ export default function RouteMap({
       });
     }
 
-  }, [p1, p2, stops, drop, pickup, activePinMode, onSelectionModeChange]);
+  }, [p1, p2, stops, drop, pickup, activePinMode, onSelectionModeChange, readOnly]);
 
   useEffect(() => {
-    if (p1 && p2) void renderRoute(p1, p2, stops);
-    else clearRoute();
-  }, [p1, p2, stops, renderRoute, clearRoute]);
+    if (!p1 || !p2) { clearRoute(); return; }
+    if (readOnly) {
+      // A request uses the already-quoted or persisted road geometry.
+      // Never generate another route request (or invent a driver location).
+      pendingRouteRef.current?.controller.abort();
+      pendingRouteRef.current = null;
+      const fallback: [number, number][] = [
+        [p1[1], p1[0]], ...(stops ?? []).map(s => [s.lng, s.lat] as [number, number]), [p2[1], p2[0]],
+      ];
+      const coordinates = lockedRoute?.coordinates?.length ? lockedRoute.coordinates : fallback;
+      const key = JSON.stringify(coordinates);
+      setApproximateRoute(lockedRoute?.approximate ?? true);
+      setKm(lockedRoute?.distanceKm ?? null);
+      setDurationMin(lockedRoute?.durationMinutes ?? null);
+      setIsRouting(false);
+      applyRouteLine(coordinates, [], key);
+      return;
+    }
+    void renderRoute(p1, p2, stops);
+  }, [p1, p2, stops, renderRoute, clearRoute, readOnly, lockedRoute, applyRouteLine]);
 
   // 5. Vehicles (Live nearby fleet markers)
   useEffect(() => {
@@ -783,19 +808,36 @@ export default function RouteMap({
 
     if (userCoords) {
       if (!userLocationMarkerRef.current) {
-        const el = gpsMarker();
+        const el = gpsMarker(userLocationApproximate);
         const marker = new maplibregl.Marker({ element: el, anchor: "center" })
           .setLngLat([userCoords[1], userCoords[0]])
           .addTo(map);
         userLocationMarkerRef.current = marker;
       } else {
-        userLocationMarkerRef.current.setLngLat([userCoords[1], userCoords[0]]);
+        const marker = userLocationMarkerRef.current;
+        marker.setLngLat([userCoords[1], userCoords[0]]);
+        marker.getElement().dataset.approximate = String(userLocationApproximate);
+        marker.getElement().setAttribute("aria-label", userLocationApproximate ? "Approximate device location" : "Your location");
       }
     } else if (userLocationMarkerRef.current) {
       userLocationMarkerRef.current.remove();
       userLocationMarkerRef.current = null;
     }
-  }, [userCoords]);
+  }, [userCoords, userLocationApproximate]);
+
+  // A location fix frequently arrives after the map has mounted. The marker
+  // alone cannot move the camera; focus once per newly selected point or an
+  // explicit GPS refresh, without fighting map panning or route fitting.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || activePinMode) return;
+    const target = bookingCameraTarget(p1, p2, userCoords, userLocationApproximate);
+    if (!target) { lastSingleFocus.current = null; return; }
+    const key = `${target.center.join(",")}:${target.zoom}:${locationFocusVersion}`;
+    if (lastSingleFocus.current === key) return;
+    lastSingleFocus.current = key;
+    map.easeTo({ ...target, duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 350 });
+  }, [p1, p2, userCoords, userLocationApproximate, locationFocusVersion, activePinMode, readyMap]);
 
   /* ── RE-CENTER ON ROUTE OR CURRENT LOCATION ── */
   const handleRecenter = () => {
@@ -814,14 +856,9 @@ export default function RouteMap({
         duration: 700,
         maxZoom: 16,
       });
-    } else if (p1) {
-      map.easeTo({ center: [p1[1], p1[0]], zoom: 16, duration: 600 });
-    } else if (p2) {
-      map.easeTo({ center: [p2[1], p2[0]], zoom: 16, duration: 600 });
-    } else if (userCoords) {
-      map.easeTo({ center: [userCoords[1], userCoords[0]], zoom: 16, duration: 600 });
     } else {
-      map.easeTo({ center: [91.7516, 26.1884], zoom: 12, duration: 600 });
+      const target = bookingCameraTarget(p1, p2, userCoords, userLocationApproximate);
+      if (target) map.easeTo({ ...target, duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 350 });
     }
   };
 
@@ -895,6 +932,11 @@ export default function RouteMap({
       }
     }}>
       {unavailable ? <MapUnavailable /> : <MapAttribution bottom={compactRouteSummary ? bottomPadding : 0} />}
+      {!unavailable && !activePinMode && !isBookingPoint(p1) && !isBookingPoint(p2) && !isBookingPoint(userCoords) && (
+        <span className="pointer-events-none absolute left-2 top-2 z-20 max-w-[45%] rounded-md bg-[var(--surface-raised)] px-2 py-1 text-xs font-semibold text-[var(--text-secondary)]">
+          Map overview · choose pickup
+        </span>
+      )}
       {/* MapLibre WebGL DOM Container */}
       <div
         ref={mapContainerRef}
@@ -1100,7 +1142,7 @@ export default function RouteMap({
           )}
 
           {/* Pinpoint Selector Pill (Hidden on mobile when route is already active to prevent map overlaps) */}
-          <div className={`pointer-events-auto items-center gap-1 rounded-[8px] border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-1 ${
+          {!readOnly && <div className={`pointer-events-auto items-center gap-1 rounded-[8px] border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-1 ${
             p1 && p2 ? "hidden md:flex" : "flex"
           }`}>
             {renderPinChoices()}
@@ -1116,15 +1158,15 @@ export default function RouteMap({
                 <RotateCcw size={13} />
               </button>
             )}
-          </div>
+          </div>}
         </div>
       )}
 
       {!hideMapControls && !unavailable && (
         <MapControls
           map={readyMap}
-          recenterLabel="Re-center on route"
-          onRecenter={activePinMode ? undefined : handleRecenter}
+          recenterLabel={p1 && p2 ? "Re-center on route" : p1 ? "Re-center on pickup" : p2 ? "Re-center on destination" : "Re-center on your location"}
+          onRecenter={activePinMode || !(p1 || p2 || userCoords) ? undefined : handleRecenter}
           bottom={activePinMode ? 0 : compactRouteSummary ? bottomPadding : 22}
         />
       )}
