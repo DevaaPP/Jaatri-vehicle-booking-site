@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties } from "react";
+import { useTranslation } from "@/context/LanguageContext";
 import { getVersion, setWorkerUrl, type Map, type PaddingOptions } from "maplibre-gl";
-import { Crosshair, MapPinOff, Minus, Plus } from "lucide-react";
+import { LocateFixed, MapPinOff, Minus, Plus } from "lucide-react";
 import styles from "./map-chrome.module.css";
 import { vehicleMarkerShape } from "./vehicleMarkerArt";
 
@@ -51,10 +52,11 @@ export function MapAttribution({ bottom = 0, top = false }: { bottom?: number; t
 }
 
 export function MapUnavailable() {
+  const { t } = useTranslation();
   return (
     <div role="status" className={styles.unavailable}>
       <MapPinOff aria-hidden="true" size={23} />
-      <span>Map preview unavailable. The trip details are still available.</span>
+      <span>{t("mapControls.unavailable", "Map preview unavailable. The trip details are still available.")}</span>
     </div>
   );
 }
@@ -66,6 +68,11 @@ export function MapControls({ map, onRecenter, recenterLabel, bottom = 0, top = 
   bottom?: number;
   top?: boolean;
 }) {
+  const { t } = useTranslation();
+  const recenterKey: Record<string, string> = {
+    "Re-center on route": "route", "Re-center on trip route": "route", "Re-center on pickup": "pickup",
+    "Re-center on destination": "destination", "Re-center on your location": "location", "Re-center on your vehicle": "vehicle",
+  };
   const [limits, setLimits] = useState({ in: false, out: false });
 
   useEffect(() => {
@@ -84,20 +91,20 @@ export function MapControls({ map, onRecenter, recenterLabel, bottom = 0, top = 
   return (
     <div
       role="group"
-      aria-label="Map controls"
+      aria-label={t("mapControls.group", "Map controls")}
       className={`${styles.controls} ${top ? styles.topControls : ""}`}
       style={{ "--map-obstruction": `${bottom}px` } as CSSProperties}
     >
       {onRecenter && (
-        <button type="button" className={styles.button} aria-label={recenterLabel} onClick={onRecenter}>
-          <Crosshair size={18} aria-hidden="true" />
+        <button type="button" className={styles.button} aria-label={t("mapControls." + (recenterKey[recenterLabel] ?? "route"), recenterLabel)} onClick={onRecenter}>
+          <LocateFixed size={20} strokeWidth={2.1} aria-hidden="true" />
         </button>
       )}
       <div className={styles.zoom}>
-        <button type="button" className={styles.button} aria-label="Zoom in" disabled={!map || limits.in} onClick={() => map?.zoomIn({ duration: zoomDuration() })}>
+        <button type="button" className={styles.button} aria-label={t("mapControls.zoomIn", "Zoom in")} disabled={!map || limits.in} onClick={() => map?.zoomIn({ duration: zoomDuration() })}>
           <Plus size={18} aria-hidden="true" />
         </button>
-        <button type="button" className={styles.button} aria-label="Zoom out" disabled={!map || limits.out} onClick={() => map?.zoomOut({ duration: zoomDuration() })}>
+        <button type="button" className={styles.button} aria-label={t("mapControls.zoomOut", "Zoom out")} disabled={!map || limits.out} onClick={() => map?.zoomOut({ duration: zoomDuration() })}>
           <Minus size={18} aria-hidden="true" />
         </button>
       </div>

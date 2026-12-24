@@ -3,12 +3,16 @@
 import { motion } from "framer-motion";
 import { AlertCircle, XCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useTranslation } from "@/context/LanguageContext";
+import CancellationReceiptCard from "./CancellationReceiptCard";
+import type { CancellationReceipt } from "@/lib/cancellationReceipt";
 
 interface RideFailedViewProps {
   booking: any;
   status: "cancelled" | "rejected" | "expired" | string;
   label: string;
   sublabel: string;
+  initialReceipt?: CancellationReceipt | null;
 }
 
 export default function RideFailedView({
@@ -16,8 +20,10 @@ export default function RideFailedView({
   status,
   label,
   sublabel,
+  initialReceipt,
 }: RideFailedViewProps) {
   const router = useRouter();
+  const { t } = useTranslation();
   const isExpired = status === "expired";
   const isNoDriver = status === "no_drivers_available" || status === "rejected";
 
@@ -61,35 +67,13 @@ export default function RideFailedView({
         transition={{ delay: 0.15, duration: 0.4 }}
         className="w-full max-w-sm text-center"
       >
-        <h1 className="text-[var(--text-primary)] text-2xl font-black mb-1">{label}</h1>
-        <p className="text-[var(--text-secondary)] text-xs mb-6">{sublabel}</p>
+        <h1 className="text-[var(--text-primary)] text-2xl font-black mb-1">{status === "cancelled" ? t("rideSearch.cancelled", "Booking Cancelled") : label}</h1>
+        <p className="text-[var(--text-secondary)] text-xs mb-6">{status === "cancelled" ? t("rideSearch.cancelledBody", "Your ride request has been cancelled.") : sublabel}</p>
 
         {status === "cancelled" && (
-          <div className="bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[14px] p-4 mb-6 text-left space-y-2.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-[var(--text-secondary)] font-semibold">Reason</span>
-              <span className="text-[var(--text-primary)] font-bold max-w-[200px] break-words text-right">
-                {booking.cancellationReason || "Cancelled by passenger"}
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-xs pt-2 border-t border-[var(--border-default)]">
-              <span className="text-[var(--text-secondary)] font-semibold">Cancellation Fee</span>
-              <span
-                className={`font-bold ${
-                  booking.cancellationFeeApplied ? "text-amber-600 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"
-                }`}
-              >
-                {booking.cancellationFeeApplied && booking.cancellationFee
-                  ? `₹${booking.cancellationFee} applied`
-                  : "₹0 (Free Cancellation)"}
-              </span>
-            </div>
-            {booking.paymentStatus === "refunded" && (
-              <div className="flex items-center justify-between text-xs pt-2 border-t border-[var(--border-default)]">
-                <span className="text-[var(--text-secondary)] font-semibold">Refund Status</span>
-                <span className="text-emerald-700 dark:text-emerald-400 font-bold">Processed to Wallet</span>
-              </div>
-            )}
+          <div className="mb-6 space-y-3">
+            {booking.cancellationReason && <p className="text-left text-sm text-[var(--text-secondary)]">{t("cancellationReceipt.reason", "Reason")}: {booking.cancellationReason}</p>}
+            <CancellationReceiptCard key={String(booking._id)} bookingId={String(booking._id)} initialReceipt={initialReceipt} />
           </div>
         )}
 
@@ -122,7 +106,7 @@ export default function RideFailedView({
           onClick={() => router.push("/book")}
           className="w-full bg-[#142238] hover:bg-[#101c2f] dark:bg-[#365671] dark:hover:bg-[#406780] text-white font-bold py-3.5 rounded-[8px] text-xs transition-colors cursor-pointer"
         >
-          Book Another Ride
+          {t("rideSearch.bookAgain", "Book Again")}
         </button>
       </motion.div>
     </motion.main>

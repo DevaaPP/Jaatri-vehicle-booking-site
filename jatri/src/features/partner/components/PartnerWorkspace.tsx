@@ -1,3 +1,6 @@
+"use client";
+
+import { useTranslation } from "@/context/LanguageContext";
 import { FlowSteps } from "@/shared/components/FlowSteps";
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -17,16 +20,17 @@ export const partnerAction = "inline-flex min-h-11 items-center justify-center g
 export const partnerSecondaryAction = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[var(--border-default)] bg-[var(--surface-raised)] px-4 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-subtle)]";
 
 export function PartnerWorkspaceNav({ current }: { current: typeof workspaceLinks[number]["key"] }) {
+  const { t } = useTranslation();
   return (
-    <nav aria-label="Driver workspace" className="border-b border-[var(--border-subtle)] bg-[var(--surface-raised)]">
+    <nav aria-label={t("driverHome.workspace", "Driver workspace")} className="border-b border-[var(--border-subtle)] bg-[var(--surface-raised)]">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6 md:py-3">
         <Link href="/partners/dashboard" className="inline-flex min-h-11 w-fit items-center gap-2 rounded-lg pr-2 font-semibold text-[var(--text-primary)]">
           <span className="grid size-8 place-items-center rounded-lg bg-[var(--accent-mint)] text-[var(--midnight)]"><Car size={17} aria-hidden="true" /></span>
-          Jaatri <span className="font-medium text-[var(--text-secondary)]">for drivers</span>
+          Jaatri <span className="font-medium text-[var(--text-secondary)]">{t("driverHome.forDrivers", "for drivers")}</span>
         </Link>
         <div className="flex items-center gap-1 md:hidden">
-          <Link href="/account" aria-label="Account" className="grid size-11 place-items-center rounded-lg text-[var(--accent-ink)] hover:bg-[var(--surface-subtle)]"><UserRound size={21} aria-hidden="true" /></Link>
-          <Link href="/help/requests" aria-label="Driver help centre" className="grid size-11 place-items-center rounded-lg text-[var(--accent-ink)] hover:bg-[var(--surface-subtle)]"><CircleHelp size={21} aria-hidden="true" /></Link>
+          <Link href="/account" aria-label={t("nav.account", "Account")} className="grid size-11 place-items-center rounded-lg text-[var(--accent-ink)] hover:bg-[var(--surface-subtle)]"><UserRound size={21} aria-hidden="true" /></Link>
+          <Link href="/help/requests" aria-label={t("driverHome.help", "Driver help centre")} className="grid size-11 place-items-center rounded-lg text-[var(--accent-ink)] hover:bg-[var(--surface-subtle)]"><CircleHelp size={21} aria-hidden="true" /></Link>
         </div>
         <div className="hidden flex-wrap items-center gap-1 md:flex">
           {workspaceLinks.map(({ title, href, icon: Icon, key }) => (
@@ -39,7 +43,7 @@ export function PartnerWorkspaceNav({ current }: { current: typeof workspaceLink
               href={href}
             >
               <Icon size={15} aria-hidden="true" className="hidden sm:block" />
-              {title}
+              {t(({overview:"driverHome.overview",requests:"nav.requests",active:"nav.activeRide",trips:"driverHome.trips",wallet:"nav.wallet",support:"driverHome.support",account:"nav.account"})[key],title)}
             </Link>
           ))}
         </div>
@@ -69,16 +73,17 @@ export function PartnerPageTitle({ label, title, description, actions }: {
 const setupSteps = ["Vehicle", "Documents", "Payouts"] as const;
 
 export function PartnerSetupFrame({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
   return (
     <main className="min-h-screen bg-[var(--background)] px-4 py-5 text-[var(--text-primary)] sm:px-8 sm:py-10">
       <div className="mx-auto max-w-2xl">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-default)] pb-3 sm:mb-6">
           <Link href="/partners/dashboard" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold">
             <span className="grid size-8 place-items-center rounded-lg bg-[var(--accent-mint)] text-[var(--midnight)]"><Car size={17} aria-hidden="true" /></span>
-            Jaatri <span className="font-medium text-[var(--text-secondary)]">for drivers</span>
+            Jaatri <span className="font-medium text-[var(--text-secondary)]">{t("driverHome.forDrivers", "for drivers")}</span>
           </Link>
           <Link href="/help/requests" className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:underline sm:text-sm">
-            Get help <ArrowRight size={14} aria-hidden="true" />
+            {t("driverHome.getHelp", "Get help")} <ArrowRight size={14} aria-hidden="true" />
           </Link>
         </div>
         <div className="rounded-xl border border-[var(--border-default)] bg-[var(--surface-raised)] p-4 sm:p-8">

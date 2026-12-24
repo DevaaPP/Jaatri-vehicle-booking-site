@@ -5,7 +5,7 @@ describe("booking privacy contracts", () => {
   it("serializes a booking document without rider-only verification or tracking data", () => {
     const record = {
       status: "started", pickupOtp: "fixture", dropOtp: "fixture",
-      shareToken: "fixture", shareTokenExpiresAt: new Date(),
+      shareToken: "fixture", shareTokenExpiresAt: new Date(), cancellationReceipt: { cancellationFee: 28 },
     };
     expect(withoutRiderSecrets({ toObject: () => record })).toEqual({ status: "started" });
     expect(record.shareToken).toBe("fixture");
@@ -14,7 +14,7 @@ describe("booking privacy contracts", () => {
   it("keeps the pending offer small and excludes rider secrets from driver trip reads", () => {
     expect(dispatchOfferProjection.split(" ")).toContain("pickupAddress");
     expect(dispatchOfferProjection.split(" ")).not.toContain("user");
-    for (const key of ["pickupOtp", "dropOtp", "shareToken"]) {
+    for (const key of ["pickupOtp", "dropOtp", "shareToken", "cancellationReceipt"]) {
       expect(dispatchOfferProjection.split(" ")).not.toContain(key);
       expect(driverBookingProjection.split(" ")).toContain(`-${key}`);
     }

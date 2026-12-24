@@ -1,6 +1,7 @@
 "use client";
 
 import { INCORRECT_EMAIL_PASSWORD } from "@/lib/passwordReset";
+import { passwordRequirementText, passwordMessageText } from "@/lib/i18n/passwordText";
 import { passwordPolicy } from "@/lib/passwordPolicy";
 import { scheduleSignInPhonePrompt, consumeSignInPhonePrompt } from "@/lib/phoneVerificationPrompt";
 import axios from "axios";
@@ -195,7 +196,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
     const tenDigits = cleaned.length >= 10 ? cleaned.slice(-10) : cleaned;
 
     if (tenDigits.length !== 10) {
-      setErrorMessage("Please enter a valid 10-digit mobile number");
+      setErrorMessage(t("authFlow.invalidMobile", "Please enter a valid 10-digit mobile number"));
       return;
     }
 
@@ -219,7 +220,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
       }
     } catch (err: any) {
       console.error("Failed to send OTP:", err);
-      setErrorMessage(err.response?.data?.error || "Could not send verification code");
+      setErrorMessage(err.response?.data?.error || t("authFlow.sendFailed", "Could not send verification code"));
     } finally {
       setSendingPhoneOtp(false);
     }
@@ -231,7 +232,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
 
     const code = phoneOtp.join("");
     if (code.length !== 6) {
-      setErrorMessage("Please enter the complete 6-digit code");
+      setErrorMessage(t("authFlow.completeCode", "Please enter the complete 6-digit code"));
       return;
     }
 
@@ -262,7 +263,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
       completeSignIn(meRes.data, false);
     } catch (err: any) {
       console.error("Phone OTP verification error:", err);
-      setErrorMessage(err?.message || "Verification failed");
+      setErrorMessage(err?.message || t("authFlow.verifyFailed", "Verification failed"));
     } finally {
       setVerifyingPhoneOtp(false);
     }
@@ -281,7 +282,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
     } catch (err: any) {
       consumeSignInPhonePrompt();
       console.error("Google sign-in error:", err);
-      setErrorMessage("Google sign-in could not be completed. Please try again.");
+      setErrorMessage(t("authFlow.googleFailed", "Google sign-in could not be completed. Please try again."));
     } finally {
       setGoogleLoading(false);
     }
@@ -298,14 +299,14 @@ export default function AuthScreen({ returnTo, authError }: Props) {
       });
 
       if (res?.error) {
-        setErrorMessage(INCORRECT_EMAIL_PASSWORD);
+        setErrorMessage(t("authFlow.invalidPassword", INCORRECT_EMAIL_PASSWORD));
         return;
       }
 
       const meRes = await axios.get("/api/me");
       completeSignIn(meRes.data);
     } catch (err) {
-      setErrorMessage("We couldn’t complete sign-in. Please try again.");
+      setErrorMessage(t("authFlow.signInFailed", "We couldn’t complete sign-in. Please try again."));
     }
   };
 
@@ -313,7 +314,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
   const handleEmailSignUp = async () => {
     if (emailRequestInFlight.current) return;
     if (!passwordCheck.valid) {
-      setErrorMessage(passwordCheck.message);
+      setErrorMessage(passwordMessageText(t, passwordCheck.message));
       return;
     }
     emailRequestInFlight.current = true;
@@ -332,7 +333,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
       setResendCountdown(30);
       setStep("email_otp");
     } catch (err: any) {
-      setErrorMessage(err.response?.data?.message || "Couldn't send the code. Please try again.");
+      setErrorMessage(err.response?.data?.message || t("authFlow.sendCodeFailed", "Couldn't send the code. Please try again."));
     } finally {
       emailRequestInFlight.current = false;
       setSendingEmailOtp(false);
@@ -348,7 +349,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
       setErrorMessage(null);
       const code = emailOtp.join("");
       if (code.length !== 6) {
-        setErrorMessage("Please enter the complete 6-digit code");
+        setErrorMessage(t("authFlow.completeCode", "Please enter the complete 6-digit code"));
         return;
       }
 
@@ -375,7 +376,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
 
       setStep("email_login");
     } catch (err: any) {
-      setErrorMessage(err.response?.data?.message || "Couldn't verify the code. Please try again.");
+      setErrorMessage(err.response?.data?.message || t("authFlow.verifyCodeFailed", "Couldn't verify the code. Please try again."));
     } finally {
       emailRequestInFlight.current = false;
       setVerifyingEmailOtp(false);
@@ -387,18 +388,18 @@ export default function AuthScreen({ returnTo, authError }: Props) {
       <aside className={styles.authAside} aria-hidden="true">
         <div className={styles.asideCopy}>
           <p>Jaatri <span lang="as">যাত্ৰী</span></p>
-          <h2>Every journey starts here.</h2>
-          <p>Travel across Assam and beyond, with Jaatri.</p>
+          <h2>{t("authFlow.welcome", "Every journey starts here.")}</h2>
+          <p>{t("authFlow.welcomeDetail", "Travel across Assam and beyond, with Jaatri.")}</p>
         </div>
       </aside>
       <section className={styles.authForm} aria-labelledby="auth-page-heading">
         <header className={styles.pageHeader}>
           <Link href="/" className={styles.wordmark}>Jaatri <span lang="as">যাত্ৰী</span></Link>
           <h1 ref={headingRef} tabIndex={-1} id="auth-page-heading" className={styles.title}>
-            {step === "password_reset" ? "Reset your password" : step === "email_signup" ? "Create your account" : step === "email_otp" || step === "phone_otp" ? "Verify your account" : t("nav.signIn", "Sign in")}
+            {step === "password_reset" ? t("authFlow.resetTitle", "Reset your password") : step === "email_signup" ? t("authFlow.createTitle", "Create your account") : step === "email_otp" || step === "phone_otp" ? t("authFlow.verifyTitle", "Verify your account") : t("nav.signIn", "Sign in")}
           </h1>
         </header>
-      <p className="sr-only" role="status">{step === "phone_otp" ? `Verification code sent via ${sentChannel === "sms" ? "SMS" : "WhatsApp"}.` : ""}</p>
+      <p className="sr-only" role="status">{step === "phone_otp" ? t("authFlow.codeSent", "Verification code sent via {channel}.").replace("{channel}", sentChannel === "sms" ? "SMS" : "WhatsApp") : ""}</p>
       {/* ERROR NOTIFICATION */}
       {errorMessage && (
         <div role="alert" className={`${styles.notice} ${styles.error}`}>
@@ -423,7 +424,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
 
             <form onSubmit={handleSendPhoneOtp} className={styles.authEntry}>
               <div>
-                <label className={styles.inputLabel} htmlFor={`${inputPrefix}-mobile`}>Mobile number</label>
+                <label className={styles.inputLabel} htmlFor={`${inputPrefix}-mobile`}>{t("authFlow.mobile", "Mobile number")}</label>
                 <div className={styles.inputWrap}>
                   <div className="flex items-center gap-1.5 pr-2.5 border-r border-[var(--border-default)] flex-shrink-0">
                     <span className="text-base leading-none">🇮🇳</span>
@@ -457,7 +458,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                   {sendingPhoneOtp && selectedChannel === "whatsapp" ? (
                     <>
                       <Loader2 size={15} className="motion-safe:animate-spin" />
-                      <span>Sending…</span>
+                      <span>{t("authFlow.sending", "Sending…")}</span>
                     </>
                   ) : (
                     <>
@@ -476,7 +477,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                   {sendingPhoneOtp && selectedChannel === "sms" ? (
                     <>
                       <Loader2 size={15} className="motion-safe:animate-spin" />
-                      <span>Sending…</span>
+                      <span>{t("authFlow.sending", "Sending…")}</span>
                     </>
                   ) : (
                     <>
@@ -492,7 +493,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
             <div className={styles.methodDivider}>
               <span className="flex-1 h-px bg-[var(--border-default)]" />
               <span className="text-[11px] font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
-                Or continue with
+                {t("authFlow.otherMethods", "Or continue with")}
               </span>
               <span className="flex-1 h-px bg-[var(--border-default)]" />
             </div>
@@ -510,7 +511,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                 <Image src="/google.webp" alt="" width={18} height={18} />
               )}
               <span>
-                {googleLoading ? "Connecting to Google…" : t("auth.continueWithGoogle", "Continue with Google")}
+                {googleLoading ? t("authFlow.googleConnecting", "Connecting to Google…") : t("auth.continueWithGoogle", "Continue with Google")}
               </span>
             </button>
 
@@ -524,7 +525,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                 }}
                 className={styles.secondary}
               >
-                <Mail size={18} aria-hidden="true" /> Sign in with email
+                <Mail size={18} aria-hidden="true" /> {t("authFlow.emailSignIn", "Sign in with email")}
               </button>
             </div>
           </div>
@@ -541,17 +542,17 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                 onClick={() => setStep("phone")}
                 className={styles.linkAction}
               >
-                <ArrowLeft size={14} /> Change Number
+                <ArrowLeft size={14} /> {t("authFlow.changeMobile", "Change Number")}
               </button>
               <span className={styles.muted}>
-                {sentChannel === "whatsapp" ? "WhatsApp OTP Sent" : "SMS OTP Sent"}
+                {sentChannel === "whatsapp" ? t("authFlow.whatsAppSent", "WhatsApp OTP Sent") : t("authFlow.smsSent", "SMS OTP Sent")}
               </span>
             </div>
 
             <div>
               <h2 className="text-lg font-bold text-[var(--text-primary)]">{t("auth.enterOtp", "Verify your Number")}</h2>
               <p className="text-xs text-[var(--text-secondary)] font-medium mt-0.5">
-                Enter the 6-digit code sent via {sentChannel === "whatsapp" ? "WhatsApp" : "SMS"} to{" "}
+                {t("authFlow.phoneCode", "Enter the 6-digit code sent via {channel} to").replace("{channel}", sentChannel === "whatsapp" ? "WhatsApp" : "SMS")}{" "}
                 <strong className="text-[var(--text-primary)]">+91 {mobileNumber}</strong>
               </p>
             </div>
@@ -567,7 +568,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                   }}
                   className="min-h-9 px-2 bg-amber-200 dark:bg-amber-900 text-amber-900 dark:text-amber-100 rounded-md text-xs font-bold"
                 >
-                  Auto-Fill
+                  {t("authFlow.autoFill", "Auto-Fill")}
                 </button>
               </div>
             )}
@@ -587,7 +588,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                   onChange={(e) => handlePhoneOtpChange(i, e.target.value)}
                   onKeyDown={(e) => handlePhoneOtpKeyDown(i, e)}
                   onPaste={(e) => handlePhoneOtpPaste(i, e)}
-                  aria-label={`Verification code digit ${i + 1} of 6`}
+                  aria-label={t("authFlow.verificationDigit", "Verification code digit {digit} of 6").replace("{digit}", String(i + 1))}
                   autoComplete={i === 0 ? "one-time-code" : "off"}
                 />
               ))}
@@ -602,7 +603,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
               {verifyingPhoneOtp ? (
                 <>
                   <Loader2 size={16} className="motion-safe:animate-spin" />
-                  <span>Verifying…</span>
+                  <span>{t("authFlow.verifying", "Verifying…")}</span>
                 </>
               ) : (
                 <>
@@ -616,7 +617,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
             <div className="text-center pt-2 space-y-1.5">
               {resendCountdown > 0 ? (
                 <p className="text-xs text-[var(--text-secondary)] font-medium">
-                  Resend code in <strong className="text-[var(--text-primary)]">{resendCountdown}s</strong>
+                  {t("authFlow.resendIn", "Resend code in")} <strong className="text-[var(--text-primary)]">{resendCountdown}s</strong>
                 </p>
               ) : (
                 <div className="flex flex-wrap items-center justify-center gap-x-3 text-xs font-bold">
@@ -626,7 +627,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                     className={styles.linkAction}
                   >
                     <WhatsAppIcon className="w-3.5 h-3.5" />
-                    <span>Resend on WhatsApp</span>
+                    <span>{t("authFlow.resendWhatsApp", "Resend on WhatsApp")}</span>
                   </button>
                   <span className="text-zinc-300 dark:text-zinc-600">•</span>
                   <button
@@ -635,7 +636,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                     className={styles.linkAction}
                   >
                     <Phone size={13} />
-                    <span>Resend via SMS</span>
+                    <span>{t("authFlow.resendSMS", "Resend via SMS")}</span>
                   </button>
                 </div>
               )}
@@ -654,26 +655,26 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                 onClick={() => { setErrorMessage(null); setStep("phone"); }}
                 className={styles.linkAction}
               >
-                <ArrowLeft size={14} aria-hidden="true" /> All sign-in options
+                <ArrowLeft size={14} aria-hidden="true" /> {t("authFlow.allOptions", "All sign-in options")}
               </button>
             </div>
 
             <div>
-              <h2 className="text-lg font-bold text-[var(--text-primary)]">Email Login</h2>
+              <h2 className="text-lg font-bold text-[var(--text-primary)]">{t("authFlow.emailLogin", "Email Login")}</h2>
               <p className="text-xs text-[var(--text-secondary)] font-medium">
-                Log in with your email and password.
+                {t("authFlow.emailLoginDetail", "Log in with your email and password.")}
               </p>
             </div>
 
             <form className={styles.authEntry} onSubmit={(event) => { event.preventDefault(); void handleEmailLogin(); }}>
               <div>
-                <label className={styles.inputLabel} htmlFor={`${inputPrefix}-email_login-email`}>Email address</label>
+                <label className={styles.inputLabel} htmlFor={`${inputPrefix}-email_login-email`}>{t("authFlow.emailAddress", "Email address")}</label>
                 <div className={styles.inputWrap}>
                   <Mail size={16} className="text-[var(--text-secondary)]" />
                   <input
                     id={`${inputPrefix}-email_login-email`} autoComplete="email" required
                     type="email"
-                    placeholder="Email Address"
+                    placeholder={t("authFlow.emailAddress", "Email address")}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="bg-transparent"
@@ -682,13 +683,13 @@ export default function AuthScreen({ returnTo, authError }: Props) {
               </div>
 
               <div>
-                <label className={styles.inputLabel} htmlFor={`${inputPrefix}-email_login-password`}>Password</label>
+                <label className={styles.inputLabel} htmlFor={`${inputPrefix}-email_login-password`}>{t("authFlow.password", "Password")}</label>
                 <div className={styles.inputWrap}>
                   <Lock size={16} className="text-[var(--text-secondary)]" />
                   <input
                     id={`${inputPrefix}-email_login-password`} autoComplete="current-password" required
                     type={showPassword ? "text" : "password"}
-                    placeholder="Password"
+                    placeholder={t("authFlow.password", "Password")}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="bg-transparent"
@@ -697,33 +698,33 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     className={styles.passwordToggle}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-label={showPassword ? t("authFlow.hidePassword", "Hide password") : t("authFlow.showPassword", "Show password")}
                     aria-controls={`${inputPrefix}-email_login-password`}
                   >
                     {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
-                    <span>{showPassword ? "Hide" : "Show"}</span>
+                    <span>{showPassword ? t("authFlow.hide", "Hide") : t("authFlow.show", "Show")}</span>
                   </button>
                 </div>
                 <div className={styles.resetAction}>
-                  <button type="button" onClick={openPasswordReset} className={styles.linkAction}>Forgot password?</button>
+                  <button type="button" onClick={openPasswordReset} className={styles.linkAction}>{t("authFlow.forgot", "Forgot password?")}</button>
                 </div>
               </div>
               <button
                 type="submit"
                 className={`w-full ${styles.primary}`}
               >
-                Log In
+                {t("authFlow.logIn", "Log In")}
               </button>
             </form>
 
-            <p className="text-xs text-[var(--text-secondary)]">Registered with Google? Use Continue with Google from the sign-in screen.</p>
+            <p className="text-xs text-[var(--text-secondary)]">{t("authFlow.googleNotice", "Registered with Google? Use Continue with Google from the sign-in screen.")}</p>
             <div className={styles.signupPrompt}>
-              <span>Don’t have an account?</span>
+              <span>{t("authFlow.noAccount", "Don’t have an account?")}</span>
               <button
                 onClick={() => setStep("email_signup")}
                 className={styles.linkAction}
               >
-                Sign up with Email
+                {t("authFlow.emailSignup", "Sign up with Email")}
               </button>
             </div>
           </div>
@@ -745,24 +746,24 @@ export default function AuthScreen({ returnTo, authError }: Props) {
               onClick={() => setStep("email_login")}
               className={styles.linkAction}
             >
-              <ArrowLeft size={14} /> Back to Login
+              <ArrowLeft size={14} /> {t("authFlow.backLogin", "Back to Login")}
             </button>
 
             <div>
-              <h2 className="text-lg font-bold text-[var(--text-primary)]">Create Account</h2>
+              <h2 className="text-lg font-bold text-[var(--text-primary)]">{t("authFlow.signupHeading", "Create Account")}</h2>
               <p className="text-xs text-[var(--text-secondary)] font-medium">
-                Register with your email to get started.
+                {t("authFlow.signupDescription", "Register with your email to get started.")}
               </p>
             </div>
 
             <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void handleEmailSignUp(); }}>
               <div>
-                <label className={styles.inputLabel} htmlFor={`${inputPrefix}-email_signup-name`}>Full name</label>
+                <label className={styles.inputLabel} htmlFor={`${inputPrefix}-email_signup-name`}>{t("authFlow.fullName", "Full name")}</label>
                 <div className={styles.inputWrap}>
                   <User size={16} className="text-[var(--text-secondary)]" />
                   <input
                     id={`${inputPrefix}-email_signup-name`} autoComplete="name" required
-                    placeholder="Full Name"
+                    placeholder={t("authFlow.fullName", "Full name")}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     className="bg-transparent"
@@ -771,12 +772,12 @@ export default function AuthScreen({ returnTo, authError }: Props) {
               </div>
 
               <div>
-                <label className={styles.inputLabel} htmlFor={`${inputPrefix}-email_signup-email`}>Email address</label>
+                <label className={styles.inputLabel} htmlFor={`${inputPrefix}-email_signup-email`}>{t("authFlow.emailAddress", "Email address")}</label>
                 <div className={styles.inputWrap}>
                   <Mail size={16} className="text-[var(--text-secondary)]" />
                   <input
                     id={`${inputPrefix}-email_signup-email`} autoComplete="email" required type="email"
-                    placeholder="Email Address"
+                    placeholder={t("authFlow.emailAddress", "Email address")}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="bg-transparent"
@@ -785,13 +786,13 @@ export default function AuthScreen({ returnTo, authError }: Props) {
               </div>
 
               <div>
-                <label className={styles.inputLabel} htmlFor={`${inputPrefix}-email_signup-password`}>Password</label>
+                <label className={styles.inputLabel} htmlFor={`${inputPrefix}-email_signup-password`}>{t("authFlow.password", "Password")}</label>
                 <div className={styles.inputWrap}>
                   <Lock size={16} className="text-[var(--text-secondary)]" />
                   <input
                     id={`${inputPrefix}-email_signup-password`} autoComplete="new-password" required
                     type={showPassword ? "text" : "password"}
-                    placeholder="Create a password"
+                    placeholder={t("authFlow.choosePassword", "Create a password")}
                     aria-describedby={`${inputPrefix}-password-requirements`}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -801,24 +802,24 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     className={styles.passwordToggle}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-label={showPassword ? t("authFlow.hidePassword", "Hide password") : t("authFlow.showPassword", "Show password")}
                     aria-controls={`${inputPrefix}-email_signup-password`}
                   >
                     {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
-                    <span>{showPassword ? "Hide" : "Show"}</span>
+                    <span>{showPassword ? t("authFlow.hide", "Hide") : t("authFlow.show", "Show")}</span>
                   </button>
                 </div>
                 <div id={`${inputPrefix}-password-requirements`} className={styles.passwordRequirements}>
-                  <p>Choose a unique password:</p>
+                  <p>{t("authFlow.uniquePassword", "Choose a unique password:")}</p>
                   <ul>
-                    {passwordCheck.requirements.map(({ label, met }) => (
+                    {passwordCheck.requirements.map(({ label, met }, index) => (
                       <li key={label} data-met={met}>
                         {met ? <CheckCircle2 size={15} aria-hidden="true" /> : <Circle size={15} aria-hidden="true" />}
-                        {label}{met ? " — met" : ""}
+                        {passwordRequirementText(t, label, index)}{met ? t("authFlow.met", " — met") : ""}
                       </li>
                     ))}
                   </ul>
-                  <p role="status">{password && passwordCheck.message ? passwordCheck.message : passwordCheck.valid ? "Password meets the requirements." : ""}</p>
+                  <p role="status">{password && passwordCheck.message ? passwordMessageText(t, passwordCheck.message) : passwordCheck.valid ? t("authFlow.passwordValid", "Password meets the requirements.") : ""}</p>
                 </div>
               </div>
 
@@ -828,7 +829,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                 aria-busy={sendingEmailOtp}
                 className={`w-full ${styles.primary}`}
               >
-                {sendingEmailOtp ? "Sending code…" : "Send Verification Code"}
+                {sendingEmailOtp ? t("authFlow.sendingCode", "Sending code…") : t("auth.sendOtp", "Send Verification Code")}
               </button>
             </form>
           </div>
@@ -849,7 +850,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                 }}
                 className={styles.linkAction}
               >
-                <ArrowLeft size={14} /> Back to Sign Up
+                <ArrowLeft size={14} /> {t("authFlow.backSignup", "Back to Sign Up")}
               </button>
               <span className={styles.muted}>
                 Email OTP
@@ -857,9 +858,9 @@ export default function AuthScreen({ returnTo, authError }: Props) {
             </div>
 
             <div>
-              <h2 className="text-lg font-bold text-[var(--text-primary)]">Verify Email</h2>
+              <h2 className="text-lg font-bold text-[var(--text-primary)]">{t("authFlow.verifyEmail", "Verify Email")}</h2>
               <p className="text-xs text-[var(--text-secondary)] font-medium mt-0.5">
-                Enter the 6-digit verification code sent to <strong className="text-[var(--text-primary)]">{email}</strong>
+                {t("authFlow.emailCode", "Enter the 6-digit verification code sent to")} <strong className="text-[var(--text-primary)]">{email}</strong>
               </p>
             </div>
 
@@ -875,7 +876,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                   }}
                   className="min-h-9 px-2 bg-amber-200 dark:bg-amber-900 text-amber-900 dark:text-amber-100 rounded-md text-xs font-bold"
                 >
-                  Auto-Fill
+                  {t("authFlow.autoFill", "Auto-Fill")}
                 </button>
               </div>
             )}
@@ -908,7 +909,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                       document.getElementById(`${inputPrefix}-email-otp-${i - 1}`)?.focus();
                     }
                   }}
-                  aria-label={`Verification code digit ${i + 1} of 6`}
+                  aria-label={t("authFlow.verificationDigit", "Verification code digit {digit} of 6").replace("{digit}", String(i + 1))}
                   autoComplete={i === 0 ? "one-time-code" : "off"}
                 />
               ))}
@@ -921,13 +922,13 @@ export default function AuthScreen({ returnTo, authError }: Props) {
               aria-busy={verifyingEmailOtp}
               className={`w-full ${styles.primary}`}
             >
-              {verifyingEmailOtp ? "Verifying…" : "Verify & Complete Signup"}
+              {verifyingEmailOtp ? t("authFlow.verifying", "Verifying…") : t("authFlow.completeSignup", "Verify & Complete Signup")}
             </button>
 
             <div className="text-center pt-2">
               {resendCountdown > 0 ? (
                 <p className="text-xs text-[var(--text-secondary)] font-medium">
-                  Resend code in <strong className="text-[var(--text-primary)]">{resendCountdown}s</strong>
+                  {t("authFlow.resendIn", "Resend code in")} <strong className="text-[var(--text-primary)]">{resendCountdown}s</strong>
                 </p>
               ) : (
                 <button
@@ -938,7 +939,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                   className={styles.linkAction}
                 >
                   <Mail size={13} />
-                  <span>{sendingEmailOtp ? "Sending code…" : "Resend Email OTP"}</span>
+                  <span>{sendingEmailOtp ? t("authFlow.sendingCode", "Sending code…") : t("authFlow.resendEmail", "Resend Email OTP")}</span>
                 </button>
               )}
             </div>
@@ -948,27 +949,27 @@ export default function AuthScreen({ returnTo, authError }: Props) {
 
       {/* STATUTORY / DPDP ACT 2023 NOTICE */}
       <p className={styles.legal}>
-        By proceeding, you agree to Jaatri&apos;s{" "}
+        {t("authFlow.legalPrefix", "By proceeding, you agree to Jaatri's")}{" "}
         <Link
           href="/terms"
         >
-          Terms of Service
+          {t("authFlow.terms", "Terms of Service")}
         </Link>
         ,{" "}
         <Link
           href="/privacy"
         >
-          Privacy Policy
+          {t("authFlow.privacy", "Privacy Policy")}
         </Link>
-        , and{" "}
+        ,{" "}
         <Link
           href="/cancellation-refund"
         >
-          Refund Terms
+          {t("authFlow.refunds", "Refund Terms")}
         </Link>
         .
       </p>
-        <Link href="/" className={styles.exitLink}>Continue browsing</Link>
+        <Link href="/" className={styles.exitLink}>{t("authFlow.browse", "Continue browsing")}</Link>
       </section>
     </main>
   );

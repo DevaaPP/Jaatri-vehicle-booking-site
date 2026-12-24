@@ -217,6 +217,7 @@ export interface IBooking extends Document {
   cancellationReason?: string;
   cancellationFee?: number;
   cancellationFeeApplied?: boolean;
+  cancellationReceipt?: { cancellationFee: number; walletDeducted: number; refundAmount: number; outstandingAccrued: number; confirmedAt: Date };
   driverCompensation?: number;
   isPlatformAdvance?: boolean;
   outstandingAccrued?: number;
@@ -607,6 +608,18 @@ partnerAmount: {
     cancellationReason: { type: String, trim: true },
     cancellationFee: { type: Number, default: 0 },
     cancellationFeeApplied: { type: Boolean, default: false },
+    // Rider financial receipt, intentionally omitted from general booking/driver reads.
+    cancellationReceipt: {
+      type: new Schema({
+        cancellationFee: { type: Number, required: true, min: 0 },
+        walletDeducted: { type: Number, required: true, min: 0 },
+        refundAmount: { type: Number, required: true, min: 0 },
+        outstandingAccrued: { type: Number, required: true, min: 0 },
+        confirmedAt: { type: Date, required: true },
+      }, { _id: false }),
+      select: false,
+      default: undefined,
+    },
     driverCompensation: { type: Number, default: 0 },
     isPlatformAdvance: { type: Boolean, default: false },
     outstandingAccrued: { type: Number, default: 0 },

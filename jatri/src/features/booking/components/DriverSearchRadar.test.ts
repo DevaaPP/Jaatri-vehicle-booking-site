@@ -14,19 +14,21 @@ const props = {
 describe("focused ride search sheet", () => {
   it("renders map, search status, collapsible trip summary and clear cancel CTA without review controls", () => {
     const html = renderToStaticMarkup(createElement(DriverSearchRadar, { ...props, phase: "requested", countdown: 35 }));
-    expect(html).toContain("Looking for a driver");
-    expect(html).toContain("Current search attempt · 35s");
+    expect(html).toContain("Finding your driver");
+    expect(html).toContain("Search in progress · 35s");
     expect(html).toContain("data-fixture-map");
     expect(html).toContain("Cancel ride request");
     expect(html).toContain("<details");
     expect(html).not.toContain("Edit route");
-    expect(html).not.toContain("Fare breakdown");
+    expect(html).toContain("Trip &amp; fare details");
+    expect(html).toContain("Fare breakdown");
+    expect(html).not.toMatch(/<details[^>]*\sopen/);
   });
   it("does not claim a search or enable cancellation before server acknowledgement", () => {
     const html = renderToStaticMarkup(createElement(DriverSearchRadar, { ...props, phase: "submitting", bookingId: null, canCancel: false }));
-    expect(html).toContain("Submitting your request");
-    expect(html).not.toContain("Current search attempt");
+    expect(html).toContain("Getting your ride ready");
+    expect(html).not.toContain("Search in progress");
     expect(html).toMatch(/<button[^>]+disabled=""[^>]*>.*Cancel ride request/);
-    expect(html).toContain("not confirmed yet");
+    expect(html).toContain("isn’t confirmed yet");
   });
 });

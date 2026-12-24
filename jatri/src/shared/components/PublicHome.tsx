@@ -8,6 +8,7 @@ import { LocalizedText, useTranslation } from "@/context/LanguageContext";
 import LandingBooking from "./Herosection";
 import MobileHome from "./MobileHome";
 import { readSavedPlaceShortcut } from "@/lib/savedPlaceShortcut";
+import { POPULAR_DESTINATIONS, destinationBookingHref, destinationPhoto, popularDestinationHref } from "@/lib/popularDestinations";
 import styles from "./landing.module.css";
 
 const services = [
@@ -17,27 +18,11 @@ const services = [
   { key: "goods", title: "Parcel & cargo", detail: "Send something across town", href: "/book?category=trucks&serviceMode=logistics&fresh=true", Icon: Package },
 ];
 
-const destinations = [
-  { name: "Guwahati", id: "guwahati", detail: "The city by the river", lat: 26.1445, lng: 91.7362 },
-  { name: "Kaziranga", id: "kaziranga", detail: "A weekend in the wild", lat: 26.5775, lng: 93.1711 },
-  { name: "Majuli", id: "majuli", detail: "Life on the river island", lat: 26.9602, lng: 94.1973 },
-  { name: "Shillong", id: "shillong", detail: "A getaway in the hills", lat: 25.5788, lng: 91.8933 },
-];
-
 function Weave({ className }: { className?: string }) {
   return <svg className={className} viewBox="0 0 94 18" fill="none" aria-hidden="true">
     <path d="M0 2h94M0 16h94M2 9h8m8 0h6m9 0h6m16 0h6m9 0h6m8 0h8" stroke="currentColor" strokeWidth="1.2" />
     <path d="m10 9 4-4 4 4-4 4zm14 0 4-4 5 4-5 4zm15 0 8-6 8 6-8 6zm22 0 5-4 4 4-4 4zm15 0 4-4 4 4-4 4z" stroke="currentColor" strokeWidth="1.1" />
   </svg>;
-}
-
-function toBooking(drop: string, lat?: number, lng?: number) {
-  const params = new URLSearchParams({ drop, category: "cars", fresh: "true" });
-  if (lat !== undefined && lng !== undefined) {
-    params.set("dropLat", String(lat));
-    params.set("dropLng", String(lng));
-  }
-  return `/book?${params.toString()}`;
 }
 
 export default function PublicHome() {
@@ -47,7 +32,7 @@ export default function PublicHome() {
   function goToSavedPlace(type: "home" | "work") {
     let address: string | null = null;
     try { address = readSavedPlaceShortcut(type, window.localStorage); } catch {}
-    router.push(address ? toBooking(address) : "/settings#saved-places");
+    router.push(address ? destinationBookingHref(address) : "/settings#saved-places");
   }
 
   return (
@@ -63,7 +48,7 @@ export default function PublicHome() {
           <div className={styles.shortcuts} role="group" aria-label={t("landing.shortcuts", "Quick destinations")}>
             <button type="button" onClick={() => goToSavedPlace("home")}><Home size={15} aria-hidden /><LocalizedText id="landing.home" fallback="Home" /></button>
             <button type="button" onClick={() => goToSavedPlace("work")}><BriefcaseBusiness size={15} aria-hidden /><LocalizedText id="landing.work" fallback="Work" /></button>
-            <Link href={toBooking("Lokpriya Gopinath Bordoloi International Airport, Guwahati", 26.1061, 91.5859)}><Plane size={15} aria-hidden /><LocalizedText id="landing.airport" fallback="Airport" /></Link>
+            <Link href={destinationBookingHref("Lokpriya Gopinath Bordoloi International Airport, Guwahati", 26.1061, 91.5859)}><Plane size={15} aria-hidden /><LocalizedText id="landing.airport" fallback="Airport" /></Link>
           </div>
         </div>
         <figure className={styles.heroArt}>
@@ -100,11 +85,11 @@ export default function PublicHome() {
           <Link className={styles.textLink} href="/explore"><LocalizedText id="landing.explore" fallback="Explore with Jaatri" /> <ArrowRight size={16} aria-hidden /></Link>
         </div>
         <div className={styles.destinationGrid}>
-          {destinations.map((destination) => (
-            <Link className={styles.destination} key={destination.id} href={toBooking(destination.name, destination.lat, destination.lng)}>
-              <div className={styles.destinationImage}><Image src={`/mobile-home/dest_${destination.id}.webp?v=photo-1`} alt="" fill sizes="(max-width: 760px) 45vw, 25vw" className={styles.cover} /></div>
+          {POPULAR_DESTINATIONS.map((destination) => (
+            <Link className={styles.destination} key={destination.id} href={popularDestinationHref(destination)}>
+              <div className={styles.destinationImage}><Image src={destinationPhoto(destination)} alt="" fill sizes="(max-width: 760px) 45vw, 25vw" className={styles.cover} /></div>
               <div className={styles.destinationLabel}>
-                <div><h3><LocalizedText id={`landing.${destination.id}`} fallback={destination.name} /></h3><p><LocalizedText id={`landing.${destination.id}Detail`} fallback={destination.detail} /></p></div>
+                <div><h3><LocalizedText id={`exploreDestinations.${destination.id}`} fallback={destination.name} /></h3><p><LocalizedText id={`exploreDestinations.${destination.id}Detail`} fallback={destination.detail} /></p></div>
                 <ArrowUpRight size={18} aria-hidden />
               </div>
             </Link>

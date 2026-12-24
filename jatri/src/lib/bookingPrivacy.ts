@@ -1,10 +1,10 @@
 // Travel verification codes and bearer-style tracking links belong to the rider.
-const riderOnlyField = /^(?:pickupOtp|dropOtp|shareToken)/i;
+const riderOnlyField = /^(?:pickupOtp|dropOtp|shareToken|cancellationReceipt)/i;
 
 export const driverBookingProjection =
   "-pickupOtp -pickupOtpExpires -pickupOtpFailedAttempts -pickupOtpLockedUntil " +
   "-dropOtp -dropOtpExpires -dropOtpFailedAttempts -dropOtpLockedUntil " +
-  "-dropOtpBypassed -dropOtpBypassReason -shareToken -shareTokenExpiresAt";
+  "-dropOtpBypassed -dropOtpBypassReason -shareToken -shareTokenExpiresAt -cancellationReceipt";
 
 export const dispatchOfferProjection =
   "_id pickupAddress dropAddress fare partnerAmount createdAt estimatedDropoffTime " +

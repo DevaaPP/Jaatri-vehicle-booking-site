@@ -9,9 +9,9 @@ import {
   processRideCancellationSettlement,
 } from "@/lib/cancellationEngine";
 import { sendPushToUser } from "@/lib/webPush";
-import { haversineDistance } from "@/lib/routeUtils";
 import { emitSocketEvent } from "@/lib/socketServerEmit";
 import { transitionBookingState } from "@/lib/bookingStateMachine";
+import { parseCancellationReceipt, type CancellationReceipt } from "@/lib/cancellationReceipt";
 
 export async function GET(
   req: NextRequest,
@@ -48,14 +48,28 @@ export async function GET(
   }
 
   const { searchParams } = new URL(req.url);
+  if (searchParams.get("receipt") === "1") {
+    // A driver or another account must never receive rider wallet details.
+    if (riderId !== currentUserId) {
+      return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+    }
+    const stored = await Booking.findOne({ _id: id, user: sessionUser._id, status: "cancelled" })
+      .select("+cancellationReceipt").lean();
+    return NextResponse.json({
+      success: true,
+      receipt: parseCancellationReceipt(stored?.cancellationReceipt),
+    }, { headers: { "Cache-Control": "private, no-store" } });
+  }
   const reason = searchParams.get("reason") || "Cancelled by passenger";
-  const cancelledBy = (searchParams.get("cancelledBy") as "user" | "driver" | "admin" | "system") || "user";
+  const cancelledBy = isAdmin ? "admin" : driverId === currentUserId ? "driver" : "user";
 
   let driverLocation: [number, number] | undefined = undefined;
+  let driverLocationUpdatedAt: Date | undefined;
   if (booking.driver) {
-    const driverDoc = await User.findById(booking.driver).select("location").lean();
+    const driverDoc = await User.findById(booking.driver).select("location lastLocationUpdate").lean();
     if (driverDoc?.location?.coordinates && driverDoc.location.coordinates.length >= 2) {
       driverLocation = [driverDoc.location.coordinates[0], driverDoc.location.coordinates[1]];
+      driverLocationUpdatedAt = driverDoc.lastLocationUpdate;
     }
   }
 
@@ -64,9 +78,10 @@ export async function GET(
     cancelledBy,
     reason,
     driverLocation,
+    driverLocationUpdatedAt,
   });
 
-  const walletDoc = await Wallet.findOne({ user: booking.user }).lean();
+  const walletDoc = riderId === currentUserId ? await Wallet.findOne({ userId: booking.user }).lean() : null;
   const currentWalletBalance = walletDoc?.balance || 0;
   const currentOutstanding = walletDoc?.outstandingAmount || 0;
 
@@ -157,24 +172,14 @@ export async function POST(
     );
   }
 
-  // 1️⃣ Calculate elapsed time from driver acceptance
-  const isDriverAssigned =
-    booking.status === "confirmed" ||
-    booking.status === "awaiting_payment" ||
-    Boolean(booking.acceptedAt);
-
-  const acceptedTime = booking.acceptedAt
-    ? new Date(booking.acceptedAt).getTime()
-    : booking.status === "confirmed"
-    ? new Date(booking.updatedAt).getTime()
-    : null;
-
   // 1️⃣ Dynamic Cancellation Assessment via authoritative cancellationEngine
   let driverLocation: [number, number] | undefined = undefined;
+  let driverLocationUpdatedAt: Date | undefined;
   if (booking.driver) {
-    const driverDoc = await User.findById(booking.driver).select("location").lean();
+    const driverDoc = await User.findById(booking.driver).select("location lastLocationUpdate").lean();
     if (driverDoc?.location?.coordinates && driverDoc.location.coordinates.length >= 2) {
       driverLocation = [driverDoc.location.coordinates[0], driverDoc.location.coordinates[1]];
+      driverLocationUpdatedAt = driverDoc.lastLocationUpdate;
     }
   }
 
@@ -189,6 +194,7 @@ export async function POST(
     cancelledBy,
     reason,
     driverLocation,
+    driverLocationUpdatedAt,
   });
 
   // Claim the cancellation before moving money. Rematch, expiry, and a duplicate
@@ -227,6 +233,7 @@ export async function POST(
   let driverCompCredited = 0;
   let settlementConfirmed = false;
   let isPlatformAdvance = false;
+  let receipt: CancellationReceipt | null = null;
 
   try {
     const settlement = await processRideCancellationSettlement({
@@ -241,16 +248,27 @@ export async function POST(
       driverCompensation,
     });
 
-    await Booking.updateOne(
+    const confirmedReceipt = parseCancellationReceipt({
+      cancellationFee,
+      walletDeducted: settlement.walletDeducted,
+      refundAmount: settlement.refundAmount,
+      outstandingAccrued: settlement.outstandingAccrued,
+      confirmedAt: new Date(),
+    });
+    if (!confirmedReceipt) throw new Error("Incomplete cancellation settlement");
+    const receiptWrite = await Booking.updateOne(
       { _id: cancelledBooking._id, status: "cancelled" },
       { $set: {
         driverCompensation: settlement.driverCompCredited,
         isPlatformAdvance: settlement.isPlatformAdvance,
         outstandingAccrued: settlement.outstandingAccrued,
+        cancellationReceipt: confirmedReceipt,
         ...(settlement.refundAmount > 0 ? { paymentStatus: "refunded" } : {}),
       } },
     );
 
+    if (receiptWrite?.matchedCount !== 1) throw new Error("Cancellation receipt could not be saved");
+    receipt = confirmedReceipt;
     refundAmount = settlement.refundAmount;
     walletDeducted = settlement.walletDeducted;
     outstandingAccrued = settlement.outstandingAccrued;
@@ -331,6 +349,7 @@ export async function POST(
     cancellationFeeApplied,
     refundAmount,
     settlementConfirmed,
+    receipt: riderId === currentUserId ? receipt : null,
     walletDeducted,
     outstandingAccrued,
     driverCompCredited,

@@ -50,7 +50,8 @@ beforeEach(() => {
   f.match.mockResolvedValue({ candidates: [candidate] });
   f.emit.mockResolvedValue(true);
   f.userByEmail.mockReturnValue({ select: () => ({ lean: async () => ({ _id: rider, role: "user" }) }) });
-  f.settleRiderCancellation.mockResolvedValue({ refundAmount: 0 });
+  f.update.mockResolvedValue({ matchedCount: 1 });
+  f.settleRiderCancellation.mockResolvedValue({ refundAmount: 0, walletDeducted: 0, outstandingAccrued: 0, driverCompCredited: 0, isPlatformAdvance: false });
 });
 
 describe("booking dispatch stability", () => {
@@ -232,7 +233,7 @@ describe("booking dispatch stability", () => {
     const offer = booking({ status: "requested", driver: undefined, paymentStatus: "paid", fare: 90 });
     f.findById.mockResolvedValue(offer);
     f.claim.mockResolvedValue(booking({ ...offer, status: "cancelled" }));
-    f.settleRiderCancellation.mockResolvedValue({ refundAmount: 90 });
+    f.settleRiderCancellation.mockResolvedValue({ refundAmount: 90, walletDeducted: 0, outstandingAccrued: 0, driverCompCredited: 0, isPlatformAdvance: false });
     const response = await cancelRide(
       new Request("http://localhost/cancel", { method: "POST" }) as NextRequest,
       { params: Promise.resolve({ id: String(bookingId) }) },

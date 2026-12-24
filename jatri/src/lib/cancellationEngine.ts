@@ -48,6 +48,7 @@ export function calculateDynamicCancellationFee(params: {
   cancelledBy: "user" | "driver" | "admin" | "system";
   reason?: string;
   driverLocation?: [number, number];
+  driverLocationUpdatedAt?: Date | string;
   driverCompensationShare?: number; // Default 0.70 (70% to driver)
 }): CancellationAssessment {
   const {
@@ -55,6 +56,7 @@ export function calculateDynamicCancellationFee(params: {
     cancelledBy,
     reason = "",
     driverLocation,
+    driverLocationUpdatedAt,
     driverCompensationShare = 0.7,
   } = params;
 
@@ -106,19 +108,30 @@ export function calculateDynamicCancellationFee(params: {
   const elapsedSeconds = Math.max(0, Math.floor((Date.now() - acceptedTime) / 1000));
 
   // Determine vehicle tier
-  const vType = String(booking.vehicle?.vehicleType || booking.vehicleType || "car").toLowerCase();
+  const requestedType = String(booking.fareBreakdown?.vehicleType || booking.vehicle?.vehicleType || booking.vehicle?.type || booking.vehicleType || "car").toLowerCase();
+  // The saved quote carries the canonical vehicle class even when vehicle is an ObjectId.
+  const vType = requestedType === "scooty" ? "bike"
+    : ["e-rickshaw", "e_rickshaw", "erickshaw", "toto"].includes(requestedType) ? "auto"
+    : ["mini", "priority", "intercity"].includes(requestedType) ? "car"
+    : requestedType;
   const tier = VEHICLE_CANCELLATION_TIERS[vType] || VEHICLE_CANCELLATION_TIERS.car;
 
-  // Check driver proximity
+  // An OTP is issued before pickup. It cannot prove that a driver arrived.
+  // Only a recent, valid position reported after assignment can support proximity.
+  // Missing/stale positions retain the existing en-route fallback, not the arrived tier.
+  const positionTime = driverLocationUpdatedAt ? new Date(driverLocationUpdatedAt).getTime() : NaN;
+  const positionAge = Date.now() - positionTime;
+  const validCoords = (value: unknown): value is [number, number] =>
+    Array.isArray(value) && value.length === 2 &&
+    Number.isFinite(value[0]) && Number.isFinite(value[1]) &&
+    Math.abs(value[0]) <= 180 && Math.abs(value[1]) <= 90;
   let distanceToPickupKm: number | null = null;
-  if (driverLocation && booking.pickupLocation?.coordinates) {
-    distanceToPickupKm = Number(
-      haversineDistance(driverLocation, booking.pickupLocation.coordinates as [number, number]).toFixed(2)
-    );
+  if (validCoords(driverLocation) && validCoords(booking.pickupLocation?.coordinates) &&
+      positionAge >= 0 && positionAge <= 60_000 && positionTime >= acceptedTime) {
+    distanceToPickupKm = haversineDistance(driverLocation, booking.pickupLocation.coordinates);
   }
 
-  const isDriverArrived =
-    Boolean(booking.pickupOtp) || (distanceToPickupKm !== null && distanceToPickupKm <= 0.2);
+  const isDriverArrived = distanceToPickupKm !== null && distanceToPickupKm <= 0.2;
 
   const lowerReason = reason.toLowerCase();
 

@@ -252,20 +252,20 @@ export default function ProfilePage() {
     <div className="w-full min-h-screen bg-[var(--background)] text-[var(--text-primary)] flex flex-col font-sans">
       <Nav />
       <main tabIndex={-1} className="relative z-10 mx-auto w-full min-w-0 max-w-[56rem] flex-1 px-4 pb-20 pt-24 sm:px-7 sm:pt-28">
-        <RiderPageHead accountContext title="Profile" description="Manage your identity, contact details, verification and family." />
+        <RiderPageHead accountContext title="Profile" description={t("profileScreen.description", "Manage your identity, contact details, verification and family.")} />
 
         {sessionStatus === "unauthenticated" ? (
           <section className="space-y-3 rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-5">
-            <h2 className="text-lg font-bold">Sign in to your Jaatri account</h2>
-            <p className="text-sm text-[var(--text-secondary)]">Sign in to manage your personal information and benefits.</p>
-            <button type="button" onClick={() => openSignIn()} className="min-h-11 rounded-lg bg-[var(--action-bg)] text-[var(--action-fg)] px-4 font-semibold">Sign in</button>
+            <h2 className="text-lg font-bold">{t("profileScreen.signIn", "Sign in to your Jaatri account")}</h2>
+            <p className="text-sm text-[var(--text-secondary)]">{t("profileScreen.signInDetail", "Sign in to manage your personal information and benefits.")}</p>
+            <button type="button" onClick={() => openSignIn()} className="min-h-11 rounded-lg bg-[var(--action-bg)] text-[var(--action-fg)] px-4 font-semibold">{t("accountHub.signIn", "Sign in")}</button>
           </section>
         ) : sessionStatus === "loading" || !hasCurrentProfile ? (
           <section className="space-y-3 rounded-xl border border-[var(--border-default)] bg-[var(--surface-raised)] p-5">
             {profileFetchFailed ? <>
-              <p role="alert">We could not load your profile. Please try again.</p>
-              <button type="button" disabled={profileFetching} onClick={() => void refreshProfile()} className="min-h-11 rounded-lg border border-[var(--border-default)] px-4">Retry</button>
-            </> : <p role="status">Loading your profile…</p>}
+              <p role="alert">{t("profileScreen.loadFailed", "We could not load your profile. Please try again.")}</p>
+              <button type="button" disabled={profileFetching} onClick={() => void refreshProfile()} className="min-h-11 rounded-lg border border-[var(--border-default)] px-4">{t("accountHub.retry", "Retry")}</button>
+            </> : <p role="status">{t("profileScreen.loading", "Loading your profile…")}</p>}
           </section>
         ) : (
           <>
@@ -274,12 +274,12 @@ export default function ProfilePage() {
                 <div aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-xl bg-[var(--action-bg)] text-[var(--action-fg)] font-bold text-xl">{userData?.name?.charAt(0).toUpperCase() || "J"}</div>
                 <div className="min-w-0 flex-1">
                   <h2 id="identity-heading" className="break-words font-bold text-lg">{userData?.name || "Your account"}</h2>
-                  <p className="mt-1 text-sm text-[var(--text-secondary)] capitalize">{userData?.role === "user" ? "Rider account" : userData?.role === "vendor" ? "Partner account" : `${userData?.role || "Jaatri"} account`}{userData?.role === "vendor" && userData.vendorStatus ? ` · ${userData.vendorStatus}` : ""}</p>
+                  <p className="mt-1 text-sm text-[var(--text-secondary)] capitalize">{userData?.role === "user" ? t("accountHub.rider", "Rider account") : userData?.role === "vendor" ? t("accountHub.partner", "Partner account") : `${userData?.role || "Jaatri"} account`}{userData?.role === "vendor" && userData.vendorStatus ? ` · ${userData.vendorStatus}` : ""}</p>
                 </div>
               </div>
               <form onSubmit={handleSave} className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                 <div className="min-w-0">
-                  <label htmlFor="profile-display-name" className="block mb-1 text-sm font-semibold">Display name</label>
+                  <label htmlFor="profile-display-name" className="block mb-1 text-sm font-semibold">{t("profileScreen.displayName", "Display name")}</label>
                   <input id="profile-display-name" autoComplete="name" type="text" required value={name} onChange={(event) => setName(event.target.value)} className="w-full min-w-0 min-h-11 rounded-lg border border-[var(--border-interactive)] bg-[var(--surface)] px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]" />
                 </div>
                 <button type="submit" aria-busy={saving} disabled={saving || !name.trim() || name.trim() === userData?.name} className="min-h-11 rounded-lg bg-[var(--action-bg)] text-[var(--action-fg)] px-4 font-semibold disabled:opacity-60 flex items-center justify-center gap-2">
@@ -287,34 +287,34 @@ export default function ProfilePage() {
                   {saving ? "Saving…" : "Save changes"}
                 </button>
                 {saveError && <p role="alert" className="text-sm font-semibold sm:col-span-2">{saveError}</p>}
-                {saved && <p role="status" className="text-sm sm:col-span-2">Changes saved.</p>}
+                {saved && <p role="status" className="text-sm sm:col-span-2">{t("profileScreen.saved", "Changes saved.")}</p>}
               </form>
               <dl className="mt-5 divide-y divide-[var(--border-default)]">
                 <div className="grid min-w-0 grid-cols-1 gap-1 py-3 sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)] sm:gap-3">
-                  <dt className="flex items-center gap-2 text-sm font-semibold"><Mail size={16} aria-hidden="true" className="shrink-0" /> Email address</dt>
-                  <dd className="min-w-0 text-sm break-all text-[var(--text-secondary)]">{userData?.email || "Not added"}{userData?.isEmailVerified && <span className="block mt-1 font-medium text-[var(--text-primary)]">Verified</span>}</dd>
+                  <dt className="flex items-center gap-2 text-sm font-semibold"><Mail size={16} aria-hidden="true" className="shrink-0" /> {t("authFlow.emailAddress", "Email address")}</dt>
+                  <dd className="min-w-0 text-sm break-all text-[var(--text-secondary)]">{userData?.email || t("profileScreen.missing", "Not added")}{userData?.isEmailVerified && <span className="block mt-1 font-medium text-[var(--text-primary)]">{t("profileScreen.verified", "Verified")}</span>}</dd>
                 </div>
                 <div className="grid min-w-0 grid-cols-1 gap-1 py-3 sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)] sm:gap-3">
-                  <dt className="flex items-center gap-2 text-sm font-semibold"><Phone size={16} aria-hidden="true" className="shrink-0" /> Mobile number</dt>
+                  <dt className="flex items-center gap-2 text-sm font-semibold"><Phone size={16} aria-hidden="true" className="shrink-0" /> {t("authFlow.mobile", "Mobile number")}</dt>
                   <dd className="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[var(--text-secondary)]">
-                    <span className="break-words">{userData?.mobileNumber ? `+91 ${normalizeIndianMobile(userData.mobileNumber)}` : "Not added"}{userData?.isMobileVerified ? " · Verified" : ""}</span>
-                    {!userData?.isMobileVerified && !["admin", "support"].includes(userData?.role || "") && <button type="button" className="min-h-11 font-semibold underline underline-offset-4 text-[var(--text-primary)]" onClick={() => window.dispatchEvent(new CustomEvent("open-phone-link-modal"))}>Verify mobile number</button>}
+                    <span className="break-words">{userData?.mobileNumber ? `+91 ${normalizeIndianMobile(userData.mobileNumber)}` : t("profileScreen.missing", "Not added")}{userData?.isMobileVerified ? " · Verified" : ""}</span>
+                    {!userData?.isMobileVerified && !["admin", "support"].includes(userData?.role || "") && <button type="button" className="min-h-11 font-semibold underline underline-offset-4 text-[var(--text-primary)]" onClick={() => window.dispatchEvent(new CustomEvent("open-phone-link-modal"))}>{t("profileScreen.verifyMobile", "Verify mobile number")}</button>}
                   </dd>
                 </div>
                 <div className="grid min-w-0 grid-cols-1 gap-1 py-3 sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)] sm:gap-3">
-                  <dt className="flex items-center gap-2 text-sm font-semibold"><Calendar size={16} aria-hidden="true" className="shrink-0" /> Member since</dt>
+                  <dt className="flex items-center gap-2 text-sm font-semibold"><Calendar size={16} aria-hidden="true" className="shrink-0" /> {t("profileScreen.memberSince", "Member since")}</dt>
                   <dd className="text-sm text-[var(--text-secondary)]">{userData?.createdAt ? new Date(userData.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—"}</dd>
                 </div>
               </dl>
             </section>
 
         <section aria-labelledby="profile-benefits-heading" className="mt-6 sm:mt-8 rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-4 sm:p-6">
-          <h2 id="profile-benefits-heading" className="mb-3 text-lg font-bold">Benefits and rewards</h2>
+          <h2 id="profile-benefits-heading" className="mb-3 text-lg font-bold">{t("profileScreen.benefits", "Benefits and rewards")}</h2>
           <div className="divide-y divide-[var(--border-default)]">
             <Link href="/profile/student-verification" className="flex min-h-16 items-center gap-3 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]">
               <GraduationCap size={23} aria-hidden="true" className="shrink-0 text-[var(--text-secondary)]" />
               <div className="min-w-0 flex-1">
-                <h3 className="font-semibold">Student verification</h3>
+                <h3 className="font-semibold">{t("profileScreen.studentVerification", "Student verification")}</h3>
                 <p className="mt-1 text-sm text-[var(--text-secondary)]">{studentStatusLabel(studentStatus, studentStatusUnavailable)}</p>
               </div>
               <ChevronRight size={20} aria-hidden="true" className="shrink-0" />
@@ -322,8 +322,8 @@ export default function ProfilePage() {
             <Link href="/referral" className="flex min-h-16 items-center gap-3 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]">
               <Gift size={23} aria-hidden="true" className="shrink-0 text-[var(--text-secondary)]" />
               <div className="min-w-0 flex-1">
-                <h3 className="font-semibold">Referrals and rewards</h3>
-                <p className="mt-1 text-sm text-[var(--text-secondary)]">Invite friends, claim a code and track your rewards.</p>
+                <h3 className="font-semibold">{t("profileScreen.referrals", "Referrals and rewards")}</h3>
+                <p className="mt-1 text-sm text-[var(--text-secondary)]">{t("profileScreen.referralsDetail", "Invite friends, claim a code and track your rewards.")}</p>
               </div>
               <ChevronRight size={20} aria-hidden="true" className="shrink-0" />
             </Link>
@@ -452,8 +452,8 @@ export default function ProfilePage() {
                   <ShieldCheck size={16} />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-[var(--text-primary)]">Centralized Family Billing</h4>
-                  <p className="text-[11px] text-[var(--text-secondary)]">Allow family members to ride using organizer's payment</p>
+                  <h4 className="text-xs font-bold text-[var(--text-primary)]">{t("profileScreen.familyBilling", "Centralized Family Billing")}</h4>
+                  <p className="text-[11px] text-[var(--text-secondary)]">{t("profileScreen.familyDetail", "Allow family members to ride using organizer's payment")}</p>
                 </div>
               </div>
               <GlidingSwitch checked={Boolean(family?.sharedPaymentEnabled)} onClick={handleToggleCentralBilling} aria-label="Centralized family billing"
@@ -472,10 +472,10 @@ export default function ProfilePage() {
                   onSubmit={handleAddMember}
                   className="bg-white/90 dark:bg-[#263d54] border border-[var(--border-default)] rounded-[10px] p-5 space-y-3 overflow-hidden"
                 >
-                  <p className="text-xs font-bold uppercase text-[var(--text-primary)] tracking-wider">Add Family Member</p>
+                  <p className="text-xs font-bold uppercase text-[var(--text-primary)] tracking-wider">{t("profileScreen.addFamily", "Add Family Member")}</p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="min-w-0">
-                      <label htmlFor="family-name" className="mb-1 block text-xs font-medium">Full name (required)</label>
+                      <label htmlFor="family-name" className="mb-1 block text-xs font-medium">{t("profileScreen.fullNameRequired", "Full name (required)")}</label>
                     <input id="family-name"
                       type="text"
                       required
@@ -486,7 +486,7 @@ export default function ProfilePage() {
                     />
                     </div>
                     <div className="min-w-0">
-                      <label htmlFor="family-relationship" className="mb-1 block text-xs font-medium">Relationship</label>
+                      <label htmlFor="family-relationship" className="mb-1 block text-xs font-medium">{t("profileScreen.relationship", "Relationship")}</label>
                     <select id="family-relationship"
                       value={memberRelation}
                       onChange={e => setMemberRelation(e.target.value)}
@@ -500,7 +500,7 @@ export default function ProfilePage() {
                     </select>
                     </div>
                     <div className="min-w-0">
-                      <label htmlFor="family-phone" className="mb-1 block text-xs font-medium">Mobile number (optional)</label>
+                      <label htmlFor="family-phone" className="mb-1 block text-xs font-medium">{t("profileScreen.mobileOptional", "Mobile number (optional)")}</label>
                     <input id="family-phone"
                       type="tel"
                       placeholder="Mobile Number (Optional)"
@@ -510,7 +510,7 @@ export default function ProfilePage() {
                     />
                     </div>
                     <div className="min-w-0">
-                      <label htmlFor="family-email" className="mb-1 block text-xs font-medium">Email address (optional)</label>
+                      <label htmlFor="family-email" className="mb-1 block text-xs font-medium">{t("profileScreen.emailOptional", "Email address (optional)")}</label>
                     <input id="family-email"
                       type="email"
                       placeholder="Email Address (Optional)"
@@ -579,8 +579,8 @@ export default function ProfilePage() {
               ) : (
                 <div className="text-center py-8 border border-dashed border-[var(--border-default)] rounded-[10px] bg-white/50 dark:bg-[#263d54]/50">
                   <Users size={28} className="text-[#4d6374]/50 dark:text-[#b3cbd1]/40 mx-auto mb-2" />
-                  <p className="text-xs font-bold text-[var(--text-primary)]">No family members added yet</p>
-                  <p className="text-[10px] text-[var(--text-secondary)] mt-0.5">Add your children, spouse, or parents to share rides</p>
+                  <p className="text-xs font-bold text-[var(--text-primary)]">{t("profileScreen.noFamily", "No family members added yet")}</p>
+                  <p className="text-[10px] text-[var(--text-secondary)] mt-0.5">{t("profileScreen.noFamilyDetail", "Add your children, spouse, or parents to share rides")}</p>
                 </div>
               )}
             </div>

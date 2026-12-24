@@ -32,7 +32,6 @@
   overflow: hidden;
   background: #284d3d;
 }
-.cover { object-fit: cover; }
 .photo::after {
   position: absolute;
   inset: 0;
@@ -65,7 +64,7 @@
 .sectionTitle h2 { font: normal 25px/1.12 var(--font-serif), Georgia, serif; letter-spacing: -.03em; }
 .sectionTitle a { display: inline-flex; min-width: 0; max-width: 100%; overflow-wrap: anywhere; min-height: 44px; align-items: center; text-align: end; gap: 5px; font-size: 12px; font-weight: 720; color: var(--home-green); }
 .serviceGrid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
-.serviceCard, .vehicle, .destination { background: var(--home-card); border: 1px solid var(--home-border); border-radius: 11px; overflow: hidden; }
+.serviceCard, .vehicle { background: var(--home-card); border: 1px solid var(--home-border); border-radius: 11px; overflow: hidden; }
 .serviceImage { position: relative; aspect-ratio: 12/7; background: var(--home-cream); overflow: hidden; }
 .serviceText { display: flex; align-items: start; justify-content: space-between; gap: 5px; padding: 10px; }
 .serviceText h3 { font-size: 13px; line-height: 1.2; font-weight: 735; }
@@ -73,11 +72,6 @@
 .serviceText svg { flex: 0 0 auto; color: var(--home-green); }
 .previewGrid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 9px; }
 .previewGrid > a { min-width: 0; overflow-wrap: anywhere; }
-.destinationImage { position: relative; aspect-ratio: 1.42; }
-.destinationLabel { display: grid; gap: 4px; padding: 9px; }
-.destinationLabel span:first-child { display: flex; gap: 4px; align-items: center; font-size: 13px; }
-.destinationLabel span:last-child { font-size: 11px; color: var(--home-muted); line-height: 1.3; }
-.destinationLabel svg { flex: 0 0 auto; color: var(--home-green); }
 .vehicleImage { position: relative; height: 74px; overflow: hidden; }
 .vehicle > span { display: flex; align-items: center; justify-content: space-between; padding: 8px; gap: 4px; font-size: 11px; font-weight: 700; line-height: 1.2; min-height: 43px; }
 .vehicle > span svg { flex: 0 0 auto; color: var(--home-green); }
