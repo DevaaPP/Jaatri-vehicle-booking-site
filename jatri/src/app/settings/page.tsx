@@ -5,12 +5,9 @@ import { GlidingSwitch } from "@/shared/components/GlidingSelection";
 import { HomeIcon } from "@/shared/components/icons/AppIcons";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useSelector } from "react-redux";
-import { RootState } from "@/redux/store";
 import { useSession } from "next-auth/react";
 import { motion } from "framer-motion";
 import {
-  User as UserIcon,
   Briefcase,
   Star,
   Lock,
@@ -22,11 +19,9 @@ import {
   Globe,
   HeartHandshake,
   CreditCard,
-  ShieldCheck,
   ChevronRight,
   Check,
   X,
-  LogOut,
   Trash2,
   Loader2,
   AlertCircle,
@@ -35,13 +30,11 @@ import {
 import RiderPageHead from "@/features/rider/components/RiderPageHead";
 import Nav from "@/shared/components/Nav";
 import Footer from "@/shared/components/Footer";
-import useSignInNavigation from "@/features/auth/useSignInNavigation";
 import { useTheme, Theme } from "@/context/ThemeContext";
 import AccessibleDialog from "@/shared/components/AccessibleDialog";
 import { useTranslation, SUPPORTED_LANGUAGES } from "@/context/LanguageContext";
 import { usePushNotifications } from "@/shared/hooks/usePushNotifications";
 import { performFastSignOut } from "@/lib/authLogout";
-import { useSignOut } from "@/shared/hooks/useSignOut";
 
 interface SavedPlace {
   id: string;
@@ -51,7 +44,6 @@ interface SavedPlace {
 
 export default function SettingsPage() {
   const router = useRouter();
-  const { userData } = useSelector((state: RootState) => state.user);
   const { data: session, status: sessionStatus } = useSession();
   const { theme, resolvedTheme, setTheme } = useTheme();
   const { language, setLanguage, t } = useTranslation();
@@ -59,8 +51,6 @@ export default function SettingsPage() {
   const [pushNotice, setPushNotice] = useState("");
 
   const [mounted, setMounted] = useState(false);
-  const openSignIn = useSignInNavigation();
-  const { isSigningOut, signOutError, handleSignOut } = useSignOut();
   const [savedNotice, setSavedNotice] = useState("");
   const [placeError, setPlaceError] = useState("");
 
@@ -260,7 +250,7 @@ export default function SettingsPage() {
     }
   };
 
-  const currentUser = userData || session?.user;
+  const currentUser = sessionStatus === "authenticated" ? session?.user : null;
   const currentLang = SUPPORTED_LANGUAGES.find((l) => l.code === language) || SUPPORTED_LANGUAGES[0];
 
   const getAppearanceSubtitle = () => {
@@ -274,61 +264,10 @@ export default function SettingsPage() {
       <Nav />
 
       <main tabIndex={-1} className="relative z-10 mx-auto w-full max-w-[56rem] flex-1 px-4 pb-16 pt-24 sm:px-7 sm:pt-28">
-        <RiderPageHead current="/settings"
+        <RiderPageHead accountContext
           title="Settings"
-          description="Manage how Jaatri looks, sends notifications, and uses your account preferences."
+          description="Manage appearance, language, accessibility, trip defaults, notifications and privacy."
         />
-
-        {currentUser && ["user","vendor"].includes(currentUser.role ?? "") && <a href="/help/requests" className="mb-4 inline-flex min-h-11 items-center rounded-lg bg-[var(--surface-raised)] px-4 text-sm font-semibold hover:underline">Help centre</a>}
-        {/* ── PROFILE HERO TILE (Matching Screenshot) ── */}
-        <div className="mb-6">
-          {currentUser ? (
-            <motion.div
-              whileTap={{ scale: 0.98 }}
-              onClick={() => router.push("/profile")}
-              className="bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[14px] p-4 sm:p-5 flex items-center justify-between gap-3 cursor-pointer hover:border-[#142238]/40 dark:hover:border-[#435e76] transition-all"
-            >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-14 h-14 rounded-full bg-stone-300 dark:bg-zinc-700/80 text-zinc-700 dark:text-zinc-200 flex items-center justify-center font-bold text-xl shrink-0">
-                  {currentUser.name ? currentUser.name.charAt(0).toUpperCase() : <UserIcon size={24} />}
-                </div>
-                <div className="min-w-0">
-                  <h2 className="text-base sm:text-lg font-bold text-[var(--text-primary)] truncate">
-                    {currentUser.name || "Jaatri Member"}
-                  </h2>
-                  <p className="text-xs sm:text-[13px] text-[var(--text-secondary)] truncate">
-                    {(currentUser as any).mobileNumber
-                      ? `+91 ${(currentUser as any).mobileNumber}`
-                      : (currentUser as any).phone || "No phone added"}
-                  </p>
-                  <p className="text-xs sm:text-[13px] text-[var(--text-secondary)] truncate">
-                    {currentUser.email || "No email linked"}
-                  </p>
-                </div>
-              </div>
-              <ChevronRight size={20} className="text-[var(--text-secondary)] shrink-0" />
-            </motion.div>
-          ) : (
-            <div className="bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[14px] p-5 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-12 h-12 rounded-full bg-stone-300 dark:bg-zinc-700/80 text-zinc-700 dark:text-zinc-200 flex items-center justify-center font-bold shrink-0">
-                  <UserIcon size={22} />
-                </div>
-                <div className="min-w-0">
-                  <h2 className="text-base font-bold text-[var(--text-primary)]">Sign in to Jaatri</h2>
-                  <p className="text-xs text-[var(--text-secondary)]">Sync saved places and preferences</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => openSignIn()}
-                className="px-4 py-2 rounded-[8px] bg-[#213650] hover:bg-[#142238] text-white text-xs font-bold transition cursor-pointer shrink-0"
-              >
-                Sign In
-              </button>
-            </div>
-          )}
-        </div>
 
         <p role="status" className={savedNotice ? "mb-4 rounded-[8px] bg-[var(--surface-subtle)] p-3 text-sm font-medium" : "sr-only"}>{savedNotice}</p>
 
@@ -466,39 +405,13 @@ export default function SettingsPage() {
               onClick={() => setActiveModal("invoice")}
             />
 
-            {/* Safety information */}
-            <SettingRow
-              icon={ShieldCheck}
-              title="Ride safety"
-              subtitle="Learn how in-app alerts and emergency calling work"
-              onClick={() => router.push("/safety")}
-            />
           </div>
         </section>
 
-        {/* ── GROUP 3: ACCOUNT & SESSION ACTIONS ── */}
+        {/* Account erasure belongs to privacy settings only. */}
         {currentUser && (
-          <div className="mb-6 space-y-3">
-            <button
-              type="button"
-              onClick={handleSignOut}
-              disabled={isSigningOut}
-              className="w-full py-3.5 px-4 rounded-[12px] bg-[var(--surface-raised)] border border-red-200 dark:border-red-950/60 text-red-700 dark:text-[#ffab9c] font-bold text-sm flex items-center justify-center gap-2 hover:bg-red-50 dark:hover:bg-red-950/20 active:scale-98 transition cursor-pointer disabled:opacity-50"
-            >
-              {isSigningOut ? (
-                <>
-                  <Loader2 size={16} className="animate-spin" />
-                  <span>Signing out...</span>
-                </>
-              ) : (
-                <>
-                  <LogOut size={16} />
-                  <span>Sign out</span>
-                </>
-              )}
-            </button>
-            {signOutError && <p role="alert" className="mt-2 text-sm text-[var(--text-secondary)]">{signOutError}</p>}
-
+          <section className="mb-6 space-y-3" aria-labelledby="account-privacy-title">
+            <h2 id="account-privacy-title" className="px-1 text-sm font-semibold">Account privacy</h2>
             <button
               type="button"
               onClick={() => {
@@ -508,9 +421,9 @@ export default function SettingsPage() {
               }}
               className="min-h-11 w-full py-2.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-red-500 transition text-center"
             >
-              Request Account Erasure (DPDP Act, 2023)
+              Request account deletion
             </button>
-          </div>
+          </section>
         )}
       </main>
 
@@ -685,7 +598,7 @@ export default function SettingsPage() {
                     <button
                       type="button"
                       onClick={() => setActiveModal(null)}
-                      className="px-4 py-2 rounded-[8px] text-xs font-semibold text-[#4d6374]"
+                      className="min-h-11 px-4 py-2 rounded-[8px] text-xs font-semibold text-[var(--text-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
                     >
                       Cancel
                     </button>
@@ -909,19 +822,19 @@ export default function SettingsPage() {
                   {deleteSuccess ? (
                     <div className="text-center py-4 space-y-2">
                       <CheckCircle2 size={32} className="text-emerald-500 mx-auto" />
-                      <h4 className="text-sm font-bold">Account Erased Successfully</h4>
+                      <h4 className="text-sm font-bold">Account deletion request processed</h4>
                       <p className="text-xs text-[#4d6374]">Redirecting you to home...</p>
                     </div>
                   ) : (
                     <div>
                       <p className="text-xs text-[var(--text-secondary)] mb-3">
-                        Are you sure you want to permanently delete your Jaatri account? Your name, mobile number, and saved locations will be scrubbed immediately.
+                        Request permanent account deletion? This action cannot be undone. Active or scheduled rides, outstanding dues or a wallet balance may prevent deletion. Records may be retained where required.
                       </p>
                       <div className="flex gap-2 justify-end">
                         <button
                           type="button"
                           onClick={() => setActiveModal(null)}
-                          className="px-4 py-2 rounded-[8px] text-xs font-semibold text-[#4d6374]"
+                          className="min-h-11 px-4 py-2 rounded-[8px] text-xs font-semibold text-[var(--text-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
                         >
                           Cancel
                         </button>
@@ -929,7 +842,7 @@ export default function SettingsPage() {
                           type="button"
                           onClick={handleDeleteAccount}
                           disabled={deletingAccount}
-                          className="px-5 py-2 rounded-[8px] bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+                          className="min-h-11 px-5 py-2 rounded-[8px] bg-red-700 hover:bg-red-800 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
                         >
                           {deletingAccount ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={16} aria-hidden="true" />}
                           <span>Permanently Delete</span>

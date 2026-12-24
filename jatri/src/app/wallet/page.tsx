@@ -228,7 +228,7 @@ export default function WalletPage() {
       <Nav />
 
       <main tabIndex={-1} className="relative z-10 mx-auto w-full max-w-[68rem] flex-1 px-4 pb-16 pt-24 sm:px-7 sm:pt-28">
-        <RiderPageHead current="/wallet"
+        <RiderPageHead accountContext
           title={t("wallet.rideNowCash", "Jaatri Cash")}
           description="Manage your ride balance and review payments and refunds."
         />
