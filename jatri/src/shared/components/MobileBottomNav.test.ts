@@ -34,8 +34,7 @@ describe("mobile app navigation", () => {
     expect(link(html, "/explore")).toContain("focus-visible:outline-2");
     expect(link(html, "/explore")).toContain("text-[var(--text-primary)]");
     expect(link(html, "/explore")).not.toContain("text-[var(--text-muted)]");
-    expect(link(html, "/book?fresh=true")).toContain("action-bg");
-    expect(link(html, "/book?fresh=true")).toContain("action-bg");
+    expect(link(html, "/book?fresh=true")).toMatch(/<span[^>]+action-bg[^>]*>.*?<svg.*?Book<\/span><\/span>/);
     expect(link(html, "/")).toContain('aria-current="page"');
     expect(link(render("/fleet"), "/explore")).toContain('aria-current="location"');
   });
@@ -66,8 +65,7 @@ describe("mobile app navigation", () => {
   it("keeps Book as the larger quick action while indicating the current Account destination", () => {
     const html = render("/account");
     expect(link(html, "/account")).toContain('aria-current="page"');
-    expect(link(html, "/book?fresh=true")).toContain("action-bg");
-    expect(link(html, "/book?fresh=true")).toContain("action-bg");
+    expect(link(html, "/book?fresh=true")).toMatch(/<span[^>]+action-bg[^>]*>.*?<svg.*?Book<\/span><\/span>/);
     expect(link(html, "/book?fresh=true")).not.toContain("aria-current");
     expect(link(html, "/account")).toContain('data-selected="true"');
     expect(html).toContain('--selected-index:4');

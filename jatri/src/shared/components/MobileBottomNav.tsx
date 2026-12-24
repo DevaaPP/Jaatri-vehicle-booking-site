@@ -124,10 +124,13 @@ function BottomPill({ tabs, pathname, authenticated, partner }: {
             data-selected={index === selected}
             className={`${styles.tab} ${mainAction ? styles.mainTab : ""} rounded-full text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)]`}
           >
-            <span className={`${styles.icon} ${mainAction ? "bg-[var(--action-bg)] text-[var(--action-fg)]" : ""}`}>
-              <Icon size={mainAction ? 24 : 21} strokeWidth={index === selected ? 2.5 : 1.9} aria-hidden />
-            </span>
-            <span className={styles.label}><LocalizedText id={`nav.${key}`} fallback={label} /></span>
+            {mainAction ? <span className={`${styles.mainAction} bg-[var(--action-bg)] text-[var(--action-fg)]`}>
+              <span className={styles.icon}><Icon size={23} strokeWidth={index === selected ? 2.5 : 2} aria-hidden /></span>
+              <span className={styles.label}><LocalizedText id={`nav.${key}`} fallback={label} /></span>
+            </span> : <>
+              <span className={styles.icon}><Icon size={21} strokeWidth={index === selected ? 2.5 : 1.9} aria-hidden /></span>
+              <span className={styles.label}><LocalizedText id={`nav.${key}`} fallback={label} /></span>
+            </>}
           </Link>;
         })}
       </div>
