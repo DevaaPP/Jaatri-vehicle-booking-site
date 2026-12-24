@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import crypto from "crypto";
 import { Types, type ClientSession } from "mongoose";
 import { CouponUnavailable, couponVendorSplit, legacyCouponSplit } from "@/lib/coupons/pricing";
@@ -233,8 +233,10 @@ export async function POST(req: Request) {
 
     if (matchResult.success && matchResult.candidates.length > 0) {
       const topMatch = matchResult.candidates[0];
-      nearestVendor = await User.findById(topMatch.driverId).lean();
-      nearestVehicle = await Vehicle.findById(topMatch.vehicleId).lean();
+      [nearestVendor, nearestVehicle] = await Promise.all([
+        User.findById(topMatch.driverId).lean(),
+        Vehicle.findById(topMatch.vehicleId).lean(),
+      ]);
       sortedCandidates = matchResult.candidates.map((c) => ({
         _id: c.driverId,
         name: c.driverName,
@@ -462,30 +464,45 @@ export async function POST(req: Request) {
 
     unattachedStudentReservation = null;
 
-    // The H3 batch is a ranked queue; only its current driver gets an offer.
+    // The ride is persisted. Notify only the first H3 offer, or the
+    // existing legacy candidate set. Socket fan-out runs concurrently; slow
+    // push providers must not hold the rider's booking acknowledgement.
     const eventName = isScheduled ? "new-scheduled-booking" : "new-booking";
-    for (const candidate of h3Offer ? sortedCandidates.slice(0, 1) : sortedCandidates) {
+    const recipients = (h3Offer ? sortedCandidates.slice(0, 1) : sortedCandidates)
+      .map(candidate => candidate._id.toString());
+    const offerData = h3Offer
+      ? { ...withoutRiderSecrets(booking), offerExpiresAt: h3OfferExpiresAt(booking) }
+      : withoutRiderSecrets(booking);
+    const pushPayload = {
+      title: isScheduled ? "New Scheduled Ride Request! 📅" : "New Ride Request! 🚨",
+      body: `Pickup: ${pickup.length > 35 ? pickup.slice(0, 32) + "..." : pickup} | Fare: ₹${calculatedFare}. Tap to view.`,
+      url: "/partner",
+      tag: `booking-new-${booking._id.toString()}`,
+    };
+    // Start socket sends immediately while populating the committed snapshot.
+    // Bound the gateway wait; the driver's server-backed requests list remains
+    // authoritative even when the optional live notification is unavailable.
+    const socketDelivery = Promise.allSettled(recipients.map(userId =>
+      emitSocketEvent({ userId, event: eventName, data: offerData }, { timeoutMs: 2500 }),
+    ));
+    // Vercel/Next keeps this callback alive after the HTTP response. Re-read
+    // the booking before sending a push so cancelled/accepted offers are not
+    // deliberately alerted after the rider has already moved on.
+    after(async () => {
       try {
-        await emitSocketEvent({
-          userId: candidate._id.toString(),
-          event: eventName,
-          data: h3Offer ? { ...withoutRiderSecrets(booking), offerExpiresAt: h3OfferExpiresAt(booking) } : booking,
-        });
-      } catch (err) {
-        console.warn(`Socket emission error to candidate ${candidate._id}:`, err);
+        const current = await Booking.findById(booking._id)
+          .select("status driver candidateDrivers").lean();
+        if (!current || current.status !== (isScheduled ? "scheduled" : "requested")) return;
+        const eligible = h3Offer ? recipients.filter(id => String(current.driver) === id)
+          : recipients.filter(id => current.candidateDrivers?.some((candidate: unknown) => String(candidate) === id));
+        await Promise.allSettled(eligible.map(id => sendPushToUser(id, pushPayload)));
+      } catch {
+        console.warn("Ride push delivery could not be completed");
+      } finally {
+        // Keep the already-started socket work alive without holding the rider response.
+        await socketDelivery;
       }
-
-      try {
-        await sendPushToUser(candidate._id.toString(), {
-          title: isScheduled ? "New Scheduled Ride Request! 📅" : "New Ride Request! 🚨",
-          body: `Pickup: ${pickup.length > 35 ? pickup.slice(0, 32) + "..." : pickup} | Fare: ₹${calculatedFare}. Tap to view.`,
-          url: "/partner",
-          tag: `booking-new-${booking._id.toString()}`,
-        });
-      } catch (pushErr) {
-        console.warn(`Web Push to candidate ${candidate._id} failed (continuing):`, pushErr);
-      }
-    }
+    });
 
     const populatedBooking = await Booking.findById(booking._id)
       .populate("vehicle", "number vehicleModel type")
@@ -495,6 +512,7 @@ export async function POST(req: Request) {
     const responsePayload = {
       success: true,
       booking: populatedBooking || booking,
+      routeApproximate: quote.estimatedRoute,
       meta: {
         requestId,
         timestamp: new Date().toISOString(),

@@ -1,0 +1,37 @@
+.radar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+}
+.core {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--action-bg);
+  color: var(--action-fg);
+}
+.ring {
+  position: absolute;
+  inset: 8px;
+  border: 2px solid var(--text-primary);
+  border-radius: 50%;
+  opacity: 0;
+  animation: radar-scan 1.8s ease-out 2;
+}
+.ring:nth-child(2) { animation-delay: .7s; }
+@keyframes radar-scan {
+  from { transform: scale(.85); opacity: .55; }
+  to { transform: scale(1.45); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ring { animation: none; opacity: .35; transform: scale(1.15); }
+}

@@ -68,21 +68,26 @@ export async function getBookingQuote(input: RouteInput, userId: string, user: F
     }),
     drop,
   ];
-  const rates = await loadFareRates();
+  // Tariffs and routing are independent. Do not serialize their I/O.
+  const ratesPromise = loadFareRates();
   let distance = 0;
   let duration = 0;
   let estimatedRoute = true;
   let routeCoordinates: Point[] = waypoints.map(([lat, lng]) => [lng, lat]);
-  try {
-    const route = await getAuthoritativeRoadDistance(waypoints, { timeoutMs: 2500 });
+  const [rates, route] = await Promise.all([
+    ratesPromise,
+    getAuthoritativeRoadDistance(waypoints, { timeoutMs: 2500 }).catch((error) => {
+      console.warn("Booking route unavailable; using distance estimate", error);
+      return null;
+    }),
+  ]);
+  if (route) {
     if (Number.isFinite(route.distanceKm) && route.distanceKm > 0) {
       distance = route.distanceKm;
       duration = route.durationMinutes;
-      estimatedRoute = route.engine === "fallback";
-      if (route.geojsonCoords?.length) routeCoordinates = route.geojsonCoords;
+      estimatedRoute = route.engine === "fallback" || !route.geojsonCoords || route.geojsonCoords.length < 2;
+      if (route.geojsonCoords?.length >= 2) routeCoordinates = route.geojsonCoords;
     }
-  } catch (error) {
-    console.warn("Booking route unavailable; using distance estimate", error);
   }
 
   if (distance <= 0) distance = estimateMultiStopRoadDistanceKm(waypoints);
@@ -140,7 +145,7 @@ export async function getBookingQuote(input: RouteInput, userId: string, user: F
   }
   const quote: BookingFareQuote = {
     breakdown: coupon ? applyCouponToBreakdown(breakdown, coupon) : breakdown,
-    durationMinutes, estimatedRoute, ...(coupon ? { coupon } : {}),
+    durationMinutes, estimatedRoute, routePreview: { coordinates: routeCoordinates, distanceKm: distance, durationMinutes, approximate: estimatedRoute }, ...(coupon ? { coupon } : {}),
   };
   return { quote, distance, routeCoordinates };
 }

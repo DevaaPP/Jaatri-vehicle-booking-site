@@ -12,7 +12,7 @@ export async function emitSocketEvent(params: {
   data: any;
   directBookingId?: string;
   room?: string;
-}) {
+}, options?: { timeoutMs?: number }) {
   const socketServer = (
     process.env.SOCKET_SERVER_URL ||
     process.env.NEXT_PUBLIC_SOCKET_SERVER ||
@@ -38,6 +38,7 @@ export async function emitSocketEvent(params: {
         "x-internal-secret": internalSecret,
       },
       body: JSON.stringify(params),
+      ...(options?.timeoutMs ? { signal: AbortSignal.timeout(options.timeoutMs) } : {}),
     });
 
     if (!res.ok) {

@@ -37,6 +37,8 @@ type Props = {
   hideMapControls?: boolean;
   compactRouteSummary?: boolean;
   showRouteSummary?: boolean;
+  readOnly?: boolean;
+  lockedRoute?: { coordinates: [number, number][]; distanceKm: number; durationMinutes: number; approximate: boolean };
   selectionMode?: "none" | "pickup" | "drop";
   onSelectionModeChange?: (mode: "none" | "pickup" | "drop") => void;
   onConfirmPinSelection?: (
@@ -62,6 +64,8 @@ export default function RouteMap({
   hideMapControls = false,
   compactRouteSummary = false,
   showRouteSummary = true,
+  readOnly = false,
+  lockedRoute,
   selectionMode,
   onSelectionModeChange,
   onConfirmPinSelection,
@@ -703,7 +707,7 @@ export default function RouteMap({
     const map = mapRef.current;
     if (!map) return;
 
-    const createEndpoint = (kind: "pickup" | "drop", address: string) => makeLocationMarker(kind, address, () => {
+    const createEndpoint = (kind: "pickup" | "drop", address: string) => makeLocationMarker(kind, address, readOnly ? undefined : () => {
       setActivePinMode(kind);
       onSelectionModeChange?.(kind);
     });
@@ -738,12 +742,29 @@ export default function RouteMap({
       });
     }
 
-  }, [p1, p2, stops, drop, pickup, activePinMode, onSelectionModeChange]);
+  }, [p1, p2, stops, drop, pickup, activePinMode, onSelectionModeChange, readOnly]);
 
   useEffect(() => {
-    if (p1 && p2) void renderRoute(p1, p2, stops);
-    else clearRoute();
-  }, [p1, p2, stops, renderRoute, clearRoute]);
+    if (!p1 || !p2) { clearRoute(); return; }
+    if (readOnly) {
+      // A request uses the already-quoted or persisted road geometry.
+      // Never generate another route request (or invent a driver location).
+      pendingRouteRef.current?.controller.abort();
+      pendingRouteRef.current = null;
+      const fallback: [number, number][] = [
+        [p1[1], p1[0]], ...(stops ?? []).map(s => [s.lng, s.lat] as [number, number]), [p2[1], p2[0]],
+      ];
+      const coordinates = lockedRoute?.coordinates?.length ? lockedRoute.coordinates : fallback;
+      const key = JSON.stringify(coordinates);
+      setApproximateRoute(lockedRoute?.approximate ?? true);
+      setKm(lockedRoute?.distanceKm ?? null);
+      setDurationMin(lockedRoute?.durationMinutes ?? null);
+      setIsRouting(false);
+      applyRouteLine(coordinates, [], key);
+      return;
+    }
+    void renderRoute(p1, p2, stops);
+  }, [p1, p2, stops, renderRoute, clearRoute, readOnly, lockedRoute, applyRouteLine]);
 
   // 5. Vehicles (Live nearby fleet markers)
   useEffect(() => {
@@ -1100,7 +1121,7 @@ export default function RouteMap({
           )}
 
           {/* Pinpoint Selector Pill (Hidden on mobile when route is already active to prevent map overlaps) */}
-          <div className={`pointer-events-auto items-center gap-1 rounded-[8px] border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-1 ${
+          {!readOnly && <div className={`pointer-events-auto items-center gap-1 rounded-[8px] border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-1 ${
             p1 && p2 ? "hidden md:flex" : "flex"
           }`}>
             {renderPinChoices()}
@@ -1116,7 +1137,7 @@ export default function RouteMap({
                 <RotateCcw size={13} />
               </button>
             )}
-          </div>
+          </div>}
         </div>
       )}
 

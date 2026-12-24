@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { FlowSteps, bookingSteps } from "@/shared/components/FlowSteps";
 import { OptionalDetails } from "@/shared/components/OptionalDetails";
-import { useCallback, useRef, useState, useEffect, useMemo } from "react";
+import { useCallback, useRef, useState, useEffect, useMemo, useLayoutEffect } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useSelector } from "react-redux";
 import { RootState } from "@/redux/store";
@@ -25,6 +25,7 @@ import type { BookingFareQuote } from "@/lib/farePolicy";
 import CheckoutCoupon, { CouponSavings, type CheckoutCouponSnapshot } from "@/features/booking/components/CheckoutCoupon";
 import GroupRideCard from "@/features/booking/components/GroupRideCard";
 import DriverSearchRadar from "@/features/booking/components/DriverSearchRadar";
+import { bookingRouteSnapshot } from "@/lib/checkoutRoutePreview";
 import PaymentMethodSelector from "@/features/booking/components/PaymentMethodSelector";
 import DriverPreferenceSelector from "@/features/booking/components/DriverPreferenceSelector";
 import NoWomenDriversModal from "@/features/booking/components/NoWomenDriversModal";
@@ -116,6 +117,7 @@ export default function CheckoutContent() {
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "online" | "wallet" | null>(null);
   const [useWallet,     setUseWallet]     = useState<boolean>(false);
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
+  const [bookingRoute, setBookingRoute] = useState<ReturnType<typeof bookingRouteSnapshot> | null>(null);
   const [countdown, setCountdown] = useState(45);
   const [dispatchAttempt, setDispatchAttempt] = useState<{ key: string; end: number; serverDeadline?: number } | null>(null);
   const currentBooking = useRef<string | null>(null);
@@ -142,12 +144,25 @@ export default function CheckoutContent() {
   }, [applyStatus]);
 
   function startAnotherBooking() {
+    // A restored active booking can have a different route from the abandoned
+    // draft. Never pair the restored address with stale draft coordinates.
+    if (bookingRoute) {
+      setPickupLat(bookingRoute.pickupCoords?.[0] ?? null);
+      setPickupLng(bookingRoute.pickupCoords?.[1] ?? null);
+      setDropLat(bookingRoute.dropCoords?.[0] ?? null);
+      setDropLng(bookingRoute.dropCoords?.[1] ?? null);
+      setStops(bookingRoute.stops);
+      setPickupDetails(null);
+      setDropDetails(null);
+      setDistanceKm(bookingRoute.route?.distanceKm ?? null);
+    }
     currentBooking.current = null;
     currentStatus.current = "idle";
     restoreAllowed.current = false;
     requestKey.current = null;
     timeoutsSent.current.clear();
     setBookingId(null);
+    setBookingRoute(null);
     setStatus("idle");
     setPaymentMethod(null);
     setPaymentUncertain(false);
@@ -233,6 +248,30 @@ export default function CheckoutContent() {
   }
   const computedBreakdown = bookingId ? bookingBreakdown : activeQuote?.breakdown;
   const effectiveFare = computedBreakdown?.totalFare ?? (bookingId ? fare : 0);
+  const showDriverSearch = (status === "idle" && loading) || status === "requested" || status === "auto_rematching";
+  const requestMain = useRef<HTMLElement>(null);
+  const reviewError = useRef<HTMLDivElement>(null);
+  const wasSearching = useRef(false);
+  const previewPickup = useMemo<[number, number] | null>(() =>
+    pickupLat !== null && pickupLng !== null ? [pickupLat, pickupLng] : null, [pickupLat, pickupLng]);
+  const previewDrop = useMemo<[number, number] | null>(() =>
+    dropLat !== null && dropLng !== null ? [dropLat, dropLng] : null, [dropLat, dropLng]);
+
+  useLayoutEffect(() => {
+    if (showDriverSearch && !wasSearching.current) {
+      requestMain.current?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, behavior: "instant" });
+    } else if (wasSearching.current && !showDriverSearch && reviewError.current) {
+      reviewError.current.focus({ preventScroll: true });
+      reviewError.current.scrollIntoView({ behavior: "instant", block: "center" });
+    }
+    wasSearching.current = showDriverSearch;
+  }, [showDriverSearch]);
+  // Preload the map bundle during review, not on the critical click path.
+  const hasQuote = Boolean(activeQuote);
+  useEffect(() => {
+    if (hasQuote) void import("@/features/maps/components/RouteMap").catch(() => {});
+  }, [hasQuote]);
 
   useEffect(() => {
     if (!isHydrated || bookingId || !pickupLat || !pickupLng || !dropLat || !dropLng) return;
@@ -536,6 +575,7 @@ export default function CheckoutContent() {
       }
 
       attachBooking(data.booking._id, data.booking.status);
+      setBookingRoute(bookingRouteSnapshot(data.booking, typeof data.routeApproximate === "boolean" ? data.routeApproximate : undefined));
       setFare(data.booking.fare);
       if (data.booking.fareBreakdown) setBookingBreakdown(data.booking.fareBreakdown);
       setBookingCoupon(data.booking.coupon ?? null);
@@ -745,8 +785,10 @@ export default function CheckoutContent() {
         if (abort.signal.aborted || !restoreAllowed.current || currentBooking.current || createPending.current) return;
         restoreAllowed.current = false;
         const phase = checkoutStatusFromBooking(booking?.status);
-        if ((phase !== "awaiting_payment" && phase !== "confirmed") || typeof booking?._id !== "string") return;
+        if ((phase !== "awaiting_payment" && phase !== "confirmed" && phase !== "requested" && phase !== "auto_rematching") ||
+            booking?.isScheduled || typeof booking?._id !== "string") return;
         attachBooking(booking._id, booking.status);
+        setBookingRoute(bookingRouteSnapshot(booking));
         setFare(booking.fare);
         setPickup(booking.pickupAddress);
         setDrop(booking.dropAddress);
@@ -938,6 +980,26 @@ export default function CheckoutContent() {
     }
     router.push("/book?edit=true");
   };
+
+  // The booking review is not part of the active search screen. Keep form
+  // state mounted in this component, but remove its controls from the DOM.
+  if (showDriverSearch) {
+    return <main ref={requestMain} tabIndex={-1} className="min-h-[100dvh] bg-[var(--background)] text-[var(--text-primary)] px-3 sm:px-5 py-4 pb-[max(20px,env(safe-area-inset-bottom))]">
+      <DriverSearchRadar
+        phase={status === "idle" ? "submitting" : status}
+        countdown={dispatchAttempt ? countdown : undefined}
+        pickup={pickup} drop={drop}
+        pickupCoords={bookingId ? bookingRoute?.pickupCoords ?? null : previewPickup}
+        dropCoords={bookingId ? bookingRoute?.dropCoords ?? null : previewDrop}
+        stops={bookingId ? bookingRoute?.stops : stops}
+        route={bookingId ? bookingRoute?.route : activeQuote?.routePreview}
+        vehicle={vehicleLabel} fare={effectiveFare}
+        scheduled={isScheduled}
+        canCancel={Boolean(bookingId) && status !== "idle"}
+        cancelling={cancelling} onCancel={handleCancelBooking} error={actionError}
+      />
+    </main>;
+  }
 
   return (
     <main tabIndex={-1} className="min-h-[100dvh] bg-[var(--background)] text-[var(--text-primary)] px-3 sm:px-4 pt-5 pb-[max(28px,env(safe-area-inset-bottom))] sm:py-10">
@@ -1309,7 +1371,7 @@ export default function CheckoutContent() {
                   >
                     {/* Error Banner */}
                     {bookingError && (
-                      <div className="p-3.5 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 rounded-[8px] flex items-start gap-3 text-left">
+                      <div ref={reviewError} tabIndex={-1} className="p-3.5 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 rounded-[8px] flex items-start gap-3 text-left">
                         <AlertCircle size={16} className="text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" />
                         <div className="flex-1">
                           <p role="alert" className="text-xs font-bold text-red-900 dark:text-red-200">{bookingError}</p>
@@ -1379,61 +1441,6 @@ export default function CheckoutContent() {
                     <p className="text-center text-xs leading-relaxed text-[var(--text-secondary)]">
                       {isScheduled ? "You can check your scheduled trip under Bookings." : "We’ll show your booking status once your request is received."}
                     </p>
-                  </motion.div>
-                )}
-
-                {/* ── RADAR SEARCH (REQUESTED) ── */}
-                {status === "requested" && (
-                  <motion.div
-                    key="requested"
-                    initial={{ opacity: 0, scale: 0.96 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.3 }}
-                    className="py-6 flex flex-col items-center justify-center"
-                  >
-                    <DriverSearchRadar
-                      countdown={countdown}
-                      pickup={pickup}
-                      drop={drop}
-                      vehicle={vehicle}
-                      onCancel={handleCancelBooking}
-                      cancelling={cancelling}
-                    />
-                  </motion.div>
-                )}
-
-                {/* ── AUTO REMATCHING ── */}
-                {status === "auto_rematching" && (
-                  <motion.div
-                    key="auto_rematching"
-                    initial={{ opacity: 0, scale: 0.95 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.35 }}
-                    className="py-8 flex flex-col items-center justify-center gap-5 text-center"
-                  >
-                    <div className="relative w-16 h-16 rounded-full bg-[var(--surface-subtle)] border-2 border-[var(--border-default)] flex items-center justify-center">
-                      <RotateCcw size={26} className="text-[var(--text-primary)] animate-spin" />
-                    </div>
-                    <div>
-                      <div className="inline-flex items-center gap-1.5 bg-[var(--surface-subtle)] px-3 py-1 rounded-full text-[var(--text-primary)] text-[10px] font-black uppercase tracking-wider mb-2 border border-[var(--border-default)]">
-                        Finding a replacement driver
-                      </div>
-                      <h3 className="text-lg font-black text-[var(--text-primary)] font-heading">Looking for another driver</h3>
-                      <p className="text-[var(--text-secondary)] text-xs font-medium max-w-xs mx-auto mt-1">
-                        Your request is still active. We’ll show the next update here.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleCancelBooking}
-                      disabled={cancelling}
-                      className="min-h-[44px] flex items-center gap-2 text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition border border-[var(--border-default)] px-4 py-2 rounded-[8px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-                    >
-                      <XCircle size={13} />
-                      <span>{cancelling ? "Cancelling…" : "Cancel ride"}</span>
-                    </button>
                   </motion.div>
                 )}
 
