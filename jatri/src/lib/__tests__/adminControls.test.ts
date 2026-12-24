@@ -57,19 +57,19 @@ describe("admin fare controls", () => {
   it("rejects stale forms before a mutation", async () => {
     const updatedAt = new Date("2026-11-24T12:00:00Z");
     mock.auth.mockResolvedValue(staff);
-    mock.rates.mockResolvedValue({ _id: "fare", updatedAt, toObject: () => ({ vehicleType: "auto", baseFare: 50 }) });
+    mock.rates.mockResolvedValue({ _id: "fare", updatedAt, toObject: () => ({ vehicleType: "auto", baseFareV2: 50 }) });
     expect((await POST(request(candidate))).status).toEqual(409);
     expect(mock.save).not.toHaveBeenCalled();
   });
   it("updates only approved fields and records before and after values", async () => {
     const updatedAt = new Date("2026-11-24T12:00:00Z");
     mock.auth.mockResolvedValue(staff);
-    mock.rates.mockResolvedValue({ _id: "fare", updatedAt, toObject: () => ({ vehicleType: "auto", baseFare: 50 }) });
+    mock.rates.mockResolvedValue({ _id: "fare", updatedAt, toObject: () => ({ vehicleType: "auto", baseFareV2: 50 }) });
     mock.save.mockResolvedValue({ updatedAt });
     mock.audit.mockResolvedValue({ id: "audit" });
     const response = await POST(request({ ...candidate, version: updatedAt.toISOString() }));
     expect((await response.json()).auditRecorded).toBe(true);
-    expect(mock.save).toHaveBeenCalledWith({ _id: "fare", updatedAt }, { $set: { baseFare: 55 } }, expect.anything());
+    expect(mock.save).toHaveBeenCalledWith({ _id: "fare", updatedAt }, { $set: { baseFare: 55, baseFareV2: 55 } }, expect.anything());
     expect(mock.audit).toHaveBeenCalledWith(expect.objectContaining({ reason: candidate.reason, beforeState: { baseFare: 50 }, afterState: { baseFare: 55 } }));
   });
   it("triages only active incidents and doesn't mutate booking or SOS data", async () => {

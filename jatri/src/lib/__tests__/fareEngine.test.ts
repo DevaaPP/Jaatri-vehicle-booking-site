@@ -16,14 +16,14 @@ describe("Fare Engine Pricing Architecture and Calculations", () => {
       expect(breakdown.pricePerKm).toBe(carRates.pricePerKm);
       expect(breakdown.baseIncludedKm).toBe(3);
       expect(breakdown.billableDistanceKm).toBe(7);
-      expect(breakdown.distanceFare).toBe(115.5);
-      expect(breakdown.timeFare).toBe(24);
-      expect(breakdown.platformFee).toBe(10.73);
-      expect(breakdown.rideGst).toBe(10.73);
-      expect(breakdown.platformGst).toBe(1.93);
-      expect(breakdown.taxes).toBe(12.66);
-      expect(breakdown.totalFare).toBe(238);
-      expect(breakdown.roundingAdjustment).toBe(0.11);
+      expect(breakdown.distanceFare).toBe(126);
+      expect(breakdown.timeFare).toBe(26.4);
+      expect(breakdown.platformFee).toBe(11.62);
+      expect(breakdown.rideGst).toBe(11.62);
+      expect(breakdown.platformGst).toBe(2.09);
+      expect(breakdown.taxes).toBe(13.71);
+      expect(breakdown.totalFare).toBe(258);
+      expect(breakdown.roundingAdjustment).toBe(0.27);
     });
 
     it("prices estimated travel time, and uses the route duration when provided", () => {
@@ -47,8 +47,8 @@ describe("Fare Engine Pricing Architecture and Calculations", () => {
 
   it("charges only extra distance for Toto, including the exact fee and separate GST", () => {
     const b = calculateFareBreakdown("toto", 5);
-    expect(b).toMatchObject({ vehicleType: "e-rickshaw", baseFare: 10, baseIncludedKm: 1.5, billableDistanceKm: 3.5,
-      distanceFare: 28, timeFare: 6, platformFee: 2.2, rideGst: 2.2, platformGst: 0.4, taxes: 2.6, totalFare: 49, roundingAdjustment: 0.2 });
+    expect(b).toMatchObject({ vehicleType: "e-rickshaw", baseFare: 30, baseIncludedKm: 1.5, billableDistanceKm: 3.5,
+      distanceFare: 35, timeFare: 7.2, platformFee: 3.61, rideGst: 3.61, platformGst: 0.65, taxes: 4.26, totalFare: 80, roundingAdjustment: -0.07 });
   });
   describe("Waiting Charges Calculation", () => {
     it("charges zero when driver waiting time is within the free window (3 mins)", () => {
@@ -124,5 +124,27 @@ describe("Fare Engine Pricing Architecture and Calculations", () => {
         expect(Math.round((breakdown.rideGst! + breakdown.platformGst!) * 100)).toBe(Math.round(breakdown.taxes * 100));
       });
     });
+  });
+});
+
+describe("selected capacity-based tariff", () => {
+  const selected = [
+    ["scooty", 20, 1, 7, .50, 24, 60],
+    ["bike", 25, 1, 8, .50, 29, 70],
+    ["e-rickshaw", 30, 1.5, 10, .60, 35, 80],
+    ["auto", 40, 1, 13, .85, 47, 113],
+    ["mini", 60, 3, 15, .90, 70, 112],
+    ["car", 80, 3, 18, 1.10, 92, 143],
+    ["priority", 120, 3, 23, 1.40, 138, 203],
+    ["loading", 110, 3, 20, 1.25, 126, 183],
+    ["truck", 160, 5, 26, 1.50, 182, 197],
+  ] as const;
+  it.each(selected)("%s matches the approved short/long trip tariff", (fleet, baseFare, baseIncludedKm, pricePerKm, durationRatePerMinute, short, medium) => {
+    expect(DEFAULT_VEHICLE_RATES[fleet]).toMatchObject({ baseFare, baseIncludedKm, pricePerKm, durationRatePerMinute });
+    expect(calculateFareBreakdown(fleet, 1, undefined, undefined, 0, false, undefined, undefined, 0, 3).totalFare).toBe(short);
+    expect(calculateFareBreakdown(fleet, 5, undefined, undefined, 0, false, undefined, undefined, 0, 12).totalFare).toBe(medium);
+  });
+  it("keeps Intercity's 25 km minimum and the existing long-distance rate", () => {
+    expect(DEFAULT_VEHICLE_RATES.intercity).toMatchObject({ baseFare: 250, baseIncludedKm: 10, pricePerKm: 14, durationRatePerMinute: 0.5, minDistance: 25 });
   });
 });

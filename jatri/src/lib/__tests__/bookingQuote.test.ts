@@ -65,7 +65,7 @@ const makeRequest = (path: string, value: unknown) => new Request(`http://localh
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.authenticate.mockResolvedValue({ user: { id: "test-rider" } });
-  mocks.tariffRows.mockResolvedValue([{ vehicleType: "auto", baseFare: 39.25, pricePerKm: 12.2, rideGstRate: 0.07 }]);
+  mocks.tariffRows.mockResolvedValue([{ vehicleType: "auto", baseFareV2: 39.25, pricePerKmV2: 12.2, rideGstRate: 0.07 }]);
   mocks.route.mockResolvedValue(road);
   mocks.referral.mockResolvedValue({ isEligible: false, discountAmount: 0 });
   mocks.bookingFind.mockResolvedValue(null);
@@ -87,14 +87,14 @@ describe("canonical tariff and eligibility", () => {
 
   it("keeps present zero charges and rejects invalid overrides", () => {
     const rates = mergeFareRates([{ vehicleType: "TOTO", platformFeeRate: 0, rideGstRate: 0, pricePerKm: -4, multiplier: NaN }]);
-    expect(rates["e-rickshaw"]).toMatchObject({ platformFeeRate: 0, rideGstRate: 0, pricePerKm: 8, multiplier: 1 });
+    expect(rates["e-rickshaw"]).toMatchObject({ platformFeeRate: 0, rideGstRate: 0, pricePerKm: 10, multiplier: 1 });
   });
 
-  it("ignores legacy flat fee and combined tax without discarding existing base/per-km rates", () => {
+  it("ignores legacy distance-only prices, flat fees and combined tax; accepts approved versioned overrides", () => {
     const rates = mergeFareRates([{ vehicleType: "auto", baseFare: 40, pricePerKm: 12, platformFee: 15, taxRate: 0.09 }]);
-    expect(rates.auto).toMatchObject({ baseFare: 40, pricePerKm: 12, baseIncludedKm: 2, platformFeeRate: 0.05, rideGstRate: 0.05, platformGstRate: 0.18 });
-    expect(mergeFareRates([{ vehicleType: "toto", baseFare: 20, pricePerMinute: 0 }])["e-rickshaw"]).toMatchObject({ baseFare: 10, baseIncludedKm: 1.5, durationRatePerMinute: 0.5 });
-    expect(mergeFareRates([{ vehicleType: "toto", baseFare: 20, baseFareV2: 12 }])["e-rickshaw"].baseFare).toBe(12);
+    expect(rates.auto).toMatchObject({ baseFare: 40, pricePerKm: 13, baseIncludedKm: 1, platformFeeRate: 0.05, rideGstRate: 0.05, platformGstRate: 0.18 });
+    expect(mergeFareRates([{ vehicleType: "toto", baseFare: 20, pricePerMinute: 0 }])["e-rickshaw"]).toMatchObject({ baseFare: 30, baseIncludedKm: 1.5, durationRatePerMinute: 0.6 });
+    expect(mergeFareRates([{ vehicleType: "toto", baseFare: 20, baseFareV2: 12, pricePerKm: 8, pricePerKmV2: 9.6 }])["e-rickshaw"]).toMatchObject({ baseFare: 12, pricePerKm: 9.6 });
   });
   it("keeps the local fleet cutoff while switching the long-distance car choice to the existing intercity tariff", () => {
     const rates = mergeFareRates([{ vehicleType: "auto", maxDistance: 17 }]);
@@ -108,7 +108,7 @@ describe("canonical tariff and eligibility", () => {
   });
 
   it("reconciles decimal custom fees into the same whole INR fare, and discounts cannot offset cancellation dues", () => {
-    const rates = mergeFareRates([{ vehicleType: "bike", baseFare: 12.36, platformFeeRate: 0.0292, rideGstRate: 0.07 }]);
+    const rates = mergeFareRates([{ vehicleType: "bike", baseFareV2: 12.36, platformFeeRate: 0.0292, rideGstRate: 0.07 }]);
     const item = calculateFareBreakdown("bike", 2.26, rates);
     expect(Math.round((item.baseFare + item.distanceFare + item.timeFare + item.surgeAmount + item.platformFee + item.taxes - item.discount +
       (item.roundingAdjustment ?? 0) + (item.cancellationDues ?? 0)) * 100)).toBe(item.totalFare * 100);
@@ -124,7 +124,7 @@ describe("server fare quote and booking", () => {
     expect(response.status).toBe(200);
     const data = await response.json();
     expect(data.quote).toMatchObject({
-      breakdown: { vehicleType: "auto", distanceKm: 8.1, baseFare: 39.25, taxRate: 0.07, timeMinutes: 24, timeFare: 18, cancellationDues: 18 },
+      breakdown: { vehicleType: "auto", distanceKm: 8.1, baseFare: 39.25, taxRate: 0.07, timeMinutes: 24, timeFare: 20.4, cancellationDues: 18 },
       durationMinutes: 24, estimatedRoute: false,
     });
     expect(mocks.route).toHaveBeenCalledWith([[26.18, 91.75], [26.19, 91.74]], { timeoutMs: 2500 });

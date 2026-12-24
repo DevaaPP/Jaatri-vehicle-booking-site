@@ -19,8 +19,9 @@ export function mergeFareRates(rows: ReadonlyArray<Record<string, unknown>> = []
     if (!Object.hasOwn(DEFAULT_VEHICLE_RATES, key)) continue;
     const rate = { ...merged[key] };
     for (const field of Object.keys(rate) as (keyof VehicleRateConfig)[]) {
-      // The new Toto base replaces any legacy ₹20 value. Only an explicit new-generation edit overrides it.
-      const value = key === "e-rickshaw" && field === "baseFare" ? row.baseFareV2 : row[field];
+      // Approved capacity-based amounts supersede legacy distance-only prices.
+      // Only a new-generation admin edit overrides the base or extra-km default.
+      const value = field === "baseFare" ? row.baseFareV2 : field === "pricePerKm" ? row.pricePerKmV2 : row[field];
       if (typeof value !== "number" || !Number.isFinite(value) || value < 0) continue;
       if (["platformFeeRate", "rideGstRate", "platformGstRate"].includes(field) && value > 1) continue;
       if (field === "multiplier" && value <= 0) continue;

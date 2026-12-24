@@ -6,6 +6,7 @@ export interface IFareConfig extends Document {
   pricePerKm: number;
   durationRatePerMinute?: number;
   baseFareV2?: number;
+  pricePerKmV2?: number;
   waitingChargePerMinute: number;
   freeWaitingMinutes: number;
   baseIncludedKm?: number;
@@ -27,6 +28,7 @@ const FareConfigSchema = new Schema<IFareConfig>(
     pricePerKm: { type: Number, required: true, default: 0 },
     durationRatePerMinute: { type: Number, min: 0 },
     baseFareV2: { type: Number, min: 0 },
+    pricePerKmV2: { type: Number, min: 0 },
     waitingChargePerMinute: { type: Number, required: true, default: 2 },
     freeWaitingMinutes: { type: Number, required: true, default: 3 },
     // No schema defaults: legacy rows inherit vehicle-specific tariff defaults.

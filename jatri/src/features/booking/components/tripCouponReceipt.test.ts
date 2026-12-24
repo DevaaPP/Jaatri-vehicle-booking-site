@@ -29,7 +29,7 @@ describe("coupon ride receipt", () => {
   it("shows the new frozen tariff breakdown without inventing tax identity", () => {
     const breakdown = calculateFareBreakdown("toto", 5);
     const text = renderReceipt({ coupon: undefined, fare: breakdown.totalFare, fareBreakdown: breakdown });
-    for (const value of ["Base fare (first 1.5 km)", "Extra distance (3.5 km", "Estimated travel time (12 min", "Platform fee (5%)", "Transport GST (5%)", "GST on platform fee (18%)", "₹2.20", "₹0.40", "₹49.00"]) expect(text).toContain(value);
+    for (const value of ["Base fare (first 1.5 km)", "Extra distance (3.5 km", "Estimated travel time (12 min", "Platform fee (5%)", "Transport GST (5%)", "GST on platform fee (18%)", "₹3.61", "₹0.65", "₹80.00"]) expect(text).toContain(value);
     expect(text).not.toContain("GST E-Invoice Generated");
   });
   it("shows the original amount, recorded tax, coupon credit and booked net fare", () => {
