@@ -6,7 +6,6 @@ import VendorDashboard from "@/features/partner/components/VendorDashboard";
 import User from "@/models/user.model";
 import Vehicle from "@/models/vehicle.model";
 import connectDb from "@/lib/db";
-import GeoUpdater from "@/features/maps/components/GeoUpdater";
 import { redirect } from "next/navigation";
 
 export default async function PartnersDashboardPage() {
@@ -58,10 +57,9 @@ export default async function PartnersDashboardPage() {
   };
 
   return (
-    <div className="w-full min-h-screen bg-[var(--background)] transition-colors">
-      <Nav user={initialUserData} />
-      <GeoUpdater userId={session?.user?.id} />
-      <main>
+    <div className="flex w-full min-w-0 flex-1 flex-col bg-[var(--background)] text-[var(--text-primary)] transition-colors">
+      <Nav user={initialUserData} mobileTitle="Drive" />
+      <main className="flex-1 min-w-0">
       <VendorDashboard
         vendorStep={vendorStep}
         vendorStatus={vendorStatus}
@@ -70,9 +68,9 @@ export default async function PartnersDashboardPage() {
         initialUserData={initialUserData}
       />
       </main>
-      <Footer />
+      <Footer appSurface />
     </div>
   );
 }
 
-export const metadata = { title: "Driver workspace" };
+export const metadata = { title: "Driver workspace", robots: { index: false, follow: false } };

@@ -56,22 +56,29 @@ function fmt(n: number) {
 export default function PartnerEarningsChart() {
   const [data, setData] = useState<Earnings[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    setLoaded(false); setFailed(false);
     axios
       .get("/api/partner/earnings")
       .then((res) => {
-        const earnings = Array.isArray(res.data?.earnings) ? res.data.earnings : [];
-        const last7Days: Earnings[] = earnings.slice(-7);
+        if (!Array.isArray(res.data?.earnings)) throw new Error("Invalid earnings response");
+        const last7Days: Earnings[] = res.data.earnings.slice(-7);
         setData(last7Days);
         setLoaded(true);
       })
       .catch((err) => {
         console.error("Failed to load partner earnings:", err);
         setData([]);
+        setFailed(true);
         setLoaded(true);
       });
-  }, []);
+  }, [attempt]);
+
+  if (!loaded) return <p role="status" className="p-4 text-sm text-[var(--text-secondary)]">Loading earnings…</p>;
+  if (failed) return <div className="p-4"><p role="alert" className="text-sm text-[var(--text-secondary)]">Couldn’t load earnings.</p><button type="button" onClick={() => setAttempt(x => x + 1)} className="min-h-11 text-sm font-semibold underline">Retry earnings</button></div>;
 
   const total = data.reduce((a, d) => a + d.earnings, 0);
   const avg = data.length ? Math.round(total / data.length) : 0;
@@ -113,7 +120,7 @@ export default function PartnerEarningsChart() {
             Earnings over 7 days
           </h2>
           <p className="text-xs text-[var(--text-secondary)] mt-0.5 font-sans">
-            Daily verified fare settlements
+            Daily driver share from completed rides · IST
           </p>
         </div>
 
@@ -135,7 +142,7 @@ export default function PartnerEarningsChart() {
             }`}
           >
             {deltaPositive ? <TrendingUp size={12} aria-hidden="true" /> : <TrendingDown size={12} aria-hidden="true" />}
-            <span>{delta === 0 ? "No change" : `${deltaPct}% ${deltaPositive ? "higher" : "lower"}`} vs previous day</span>
+            <span>{!today || !yesterday ? "Not enough daily data" : delta === 0 ? "No change vs previous day" : yesterday.earnings === 0 ? `${fmt(Math.abs(delta))} ${deltaPositive ? "higher" : "lower"} vs previous day` : `${deltaPct}% ${deltaPositive ? "higher" : "lower"} vs previous day`}</span>
           </div>
         </div>
       </div>

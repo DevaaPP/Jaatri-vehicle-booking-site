@@ -7,6 +7,7 @@ import connectDb from "@/lib/db";
 import Booking from "@/models/booking.model";
 import User from "@/models/user.model";
 import { calculateCommissionSplit } from "@/lib/commission";
+import { driverDayBounds } from "@/lib/driverDashboardMetrics";
 
 export async function GET() {
   try {
@@ -19,18 +20,25 @@ export async function GET() {
 
     const driverId = session.user.id;
     const driver = await User.findById(driverId)
-      .select("name isOnline rating totalRatingsCount totalRides cancellationCount dailyCancellationCount lastCancellationDate dispatchBlockedUntil createdAt")
+      .select("role name isOnline rating totalRatingsCount totalRides cancellationCount dailyCancellationCount lastCancellationDate dispatchBlockedUntil createdAt")
       .lean();
 
-    // Start of today (midnight)
+    if (!driver || !["vendor", "driver"].includes(String(driver.role))) {
+      return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+    }
+
+    // Actual completion timestamps, not mutable updatedAt (e.g. reviews).
     const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const { start, end } = driverDayBounds(now);
 
     // 1️⃣ Completed rides today
     const completedToday = await Booking.find({
       driver: driverId,
       status: "completed",
-      updatedAt: { $gte: startOfToday },
+      $or: [
+        { completedAt: { $gte: start, $lt: end } },
+        { completedAt: null, actualDropoffTime: { $gte: start, $lt: end } },
+      ],
     }).lean();
 
     const todayEarnings = completedToday.reduce((sum, b) => {
@@ -53,7 +61,7 @@ export async function GET() {
       .sort({ createdAt: -1 })
       .limit(10)
       .select(
-        "pickupAddress dropAddress fare partnerAmount status estimatedDropoffTime actualDropoffTime tripDurationMinutes cancellationReason cancellationFee cancellationFeeApplied cancelledBy createdAt updatedAt"
+        "pickupAddress dropAddress fare partnerAmount status estimatedDropoffTime actualDropoffTime tripDurationMinutes cancellationReason cancellationFee cancellationFeeApplied cancelledBy createdAt completedAt"
       )
       .lean();
 
@@ -65,8 +73,8 @@ export async function GET() {
       partnerAmount: b.partnerAmount ?? calculateCommissionSplit(b.fare).partnerAmount,
       status: b.status,
       estimatedDropoffTime: b.estimatedDropoffTime,
-      actualDropoffTime: b.actualDropoffTime || (b.status === "completed" ? b.updatedAt : null),
-      tripDurationMinutes: b.tripDurationMinutes || 15,
+      actualDropoffTime: b.actualDropoffTime || b.completedAt || null,
+      tripDurationMinutes: typeof b.tripDurationMinutes === "number" ? b.tripDurationMinutes : null,
       cancellationReason: b.cancellationReason,
       cancellationFee: b.cancellationFee || 0,
       cancellationFeeApplied: Boolean(b.cancellationFeeApplied),
@@ -74,18 +82,16 @@ export async function GET() {
       createdAt: b.createdAt,
     }));
 
-    // Recorded online hours based on driver profile or activity
-    const hoursOnline = Math.min(8.5, Math.max(1.2, +(todayTrips * 0.8 + 0.5).toFixed(1)));
-    const rating = typeof driver?.rating === "number" ? driver.rating : 5.0;
-    const totalRatingsCount = driver?.totalRatingsCount || 0;
+    // No measured duty sessions or offer acceptance ledger yet. Do not invent
+    // hours, acceptance rates or a five-star rating for an unrated account.
+    const totalRatingsCount = driver.totalRatingsCount || 0;
+    const rating = totalRatingsCount > 0 && typeof driver.rating === "number" ? driver.rating : null;
 
-    // Cancellation accountability metrics
-    const lastCancel = driver?.lastCancellationDate ? new Date(driver.lastCancellationDate) : null;
-    const isSameDay =
-      lastCancel &&
-      lastCancel.getFullYear() === now.getFullYear() &&
-      lastCancel.getMonth() === now.getMonth() &&
-      lastCancel.getDate() === now.getDate();
+    // Preserve the current dispatch cancellation counter's day boundary.
+    // This is distinct from the IST completed-trip reporting day above.
+    const lastCancel = driver.lastCancellationDate ? new Date(driver.lastCancellationDate) : null;
+    const isSameDay = lastCancel && lastCancel.getFullYear() === now.getFullYear() &&
+      lastCancel.getMonth() === now.getMonth() && lastCancel.getDate() === now.getDate();
 
     const dailyCancellations = isSameDay ? (driver?.dailyCancellationCount || 0) : 0;
     const totalDriverCancelled = driver?.cancellationCount || 0;
@@ -93,7 +99,6 @@ export async function GET() {
     const cancellationRate = totalAssignedTrips > 0
       ? Number(((totalDriverCancelled / totalAssignedTrips) * 100).toFixed(1))
       : 0;
-    const acceptanceRate = Math.max(70, Number((100 - cancellationRate).toFixed(1)));
     const dispatchBlockedUntil = driver?.dispatchBlockedUntil || null;
     const isCooldownActive = Boolean(
       dispatchBlockedUntil && new Date(dispatchBlockedUntil).getTime() > Date.now()
@@ -107,8 +112,8 @@ export async function GET() {
         todayEarnings: Number(todayEarnings.toFixed(2)),
         todayTrips,
         totalCompleted,
-        hoursOnline,
-        acceptanceRate,
+        hoursOnline: null,
+        acceptanceRate: null,
         cancellationRate,
         dailyCancellations,
         dispatchBlockedUntil,

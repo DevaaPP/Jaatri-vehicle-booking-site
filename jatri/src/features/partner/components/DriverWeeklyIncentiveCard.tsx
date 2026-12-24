@@ -29,8 +29,10 @@ interface IncentiveData {
 export default function DriverWeeklyIncentiveCard() {
   const [data, setData] = useState<IncentiveData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    setLoading(true);
     axios
       .get("/api/partner/incentives")
       .then((res) => {
@@ -42,7 +44,7 @@ export default function DriverWeeklyIncentiveCard() {
         console.warn("Incentive card fetch error:", err);
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [attempt]);
 
   if (loading) {
     return (
@@ -53,7 +55,7 @@ export default function DriverWeeklyIncentiveCard() {
     );
   }
 
-  if (!data) return null;
+  if (!data) return <div className="p-4"><p role="status" className="text-sm text-[var(--text-secondary)]">Incentive information is unavailable.</p><button type="button" onClick={() => setAttempt(x => x + 1)} className="min-h-11 text-sm font-semibold underline">Refresh incentives</button></div>;
 
   const maxTierRides = data.tiers[data.tiers.length - 1]?.targetRides || 50;
   const progressPercent = Math.min(100, Math.round((data.completedRides / maxTierRides) * 100));
@@ -79,7 +81,7 @@ export default function DriverWeeklyIncentiveCard() {
         {data.currentBonus > 0 && (
           <div className="bg-emerald-100 dark:bg-emerald-950 text-[var(--accent-ink)] border border-emerald-300 dark:border-emerald-800 px-2.5 py-1 rounded-full text-xs font-semibold flex items-center gap-1 shadow-2xs">
             <Sparkles size={12} />
-            <span>₹{data.currentBonus} Earned</span>
+            <span>₹{data.currentBonus} current tier</span>
           </div>
         )}
       </div>

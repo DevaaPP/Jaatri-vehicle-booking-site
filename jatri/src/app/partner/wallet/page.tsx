@@ -670,7 +670,7 @@ export default function PartnerWalletPage() {
         </main>
       </div>
 
-      <Footer />
+      <Footer appSurface />
 
       {/* WITHDRAWAL MODAL */}
       {showWithdrawModal && (
