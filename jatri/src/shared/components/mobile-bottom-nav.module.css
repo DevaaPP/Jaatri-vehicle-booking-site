@@ -1,16 +1,24 @@
-/* Keep this surface opaque on browsers without blur support. The 88% tint
-   maintains readable labels against both light and dark underlying content. */
+/* Opaque without backdrop filtering. Use noticeably translucent, theme-aware
+   glass when supported; primary text remains readable over worst-case content. */
 .pill {
+  --glass-fill: rgba(255, 255, 255, .58);
+  --glass-edge: rgba(255, 255, 255, .75);
   bottom: calc(.5rem + env(safe-area-inset-bottom, 0px));
   background-color: var(--surface-raised);
   box-shadow: 0 4px 18px rgb(0 0 0 / 15%);
 }
 
-@supports ((backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px))) {
+:global(.dark) .pill {
+  --glass-fill: rgba(30, 49, 74, .72);
+  --glass-edge: rgba(255, 255, 255, .18);
+}
+
+@supports ((backdrop-filter: blur(14px)) or (-webkit-backdrop-filter: blur(14px))) {
   .pill {
-    background-color: color-mix(in srgb, var(--surface-raised) 88%, transparent);
-    -webkit-backdrop-filter: blur(16px);
-    backdrop-filter: blur(16px);
+    background-color: var(--glass-fill);
+    -webkit-backdrop-filter: blur(14px) saturate(135%);
+    backdrop-filter: blur(14px) saturate(135%);
+    box-shadow: 0 5px 20px rgb(0 0 0 / 14%), inset 0 1px 0 var(--glass-edge);
   }
 }
 
