@@ -1,49 +1,34 @@
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-
 import { auth } from "@/auth";
 import dbConnect from "@/lib/db";
 import Booking from "@/models/booking.model";
-
+import User from "@/models/user.model";
+import { driverDayBounds, driverEarningsSeries } from "@/lib/driverDashboardMetrics";
 
 export async function GET() {
-  await dbConnect();
-
-  const session = await auth();
-  const driverId = session?.user?.id;
-
-  if (!driverId) {
-    return Response.json({ earnings: [] });
+  try {
+    const session = await auth();
+    const driverId = session?.user?.id;
+    if (!driverId) return Response.json({ message: "Unauthorized" }, { status: 401 });
+    await dbConnect();
+    const user = await User.findById(driverId).select("role").lean();
+    if (!user || !["vendor", "driver"].includes(String(user.role))) return Response.json({ message: "Forbidden" }, { status: 403 });
+    const now = new Date();
+    const { start, end } = driverDayBounds(now);
+    const first = new Date(start.getTime() - 6 * 86_400_000);
+    const trips = await Booking.find({
+      driver: driverId,
+      status: "completed",
+      $or: [
+        { completedAt: { $gte: first, $lt: end } },
+        { completedAt: null, actualDropoffTime: { $gte: first, $lt: end } },
+      ],
+    }).select("completedAt actualDropoffTime partnerAmount fare").lean();
+    return Response.json({ earnings: driverEarningsSeries(trips, now) });
+  } catch (error) {
+    console.error("Driver earnings query failed", error);
+    return Response.json({ message: "Earnings unavailable" }, { status: 500 });
   }
-
-  const bookings = await Booking.find({
-    driver: driverId,
-    status: "completed",
-  }).sort({ createdAt: 1 });
-
-  const earningsMap: Record<string, number> = {};
-
-  bookings.forEach((booking) => {
-    const date = new Date(booking.createdAt).toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "short",
-    });
-
-    if (!earningsMap[date]) {
-      earningsMap[date] = 0;
-    }
-
-    const amount = booking.partnerAmount || (booking.fare - (booking.fare * 0.10)) || 0;
-    earningsMap[date] += amount;
-  });
-
-  const earnings = Object.entries(earningsMap).map(([date, earnings]) => ({
-    date: date,
-    earnings: Number(earnings.toFixed(2)),
-  }));
-
-  return Response.json({
-    earnings,
-  });
 }

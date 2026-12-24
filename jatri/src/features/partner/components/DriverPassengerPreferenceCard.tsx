@@ -10,6 +10,8 @@ export default function DriverPassengerPreferenceCard() {
   const [initialPolicy, setInitialPolicy] = useState<DriverPassengerPolicy>("all_eligible");
   const [canActivateWomenOnly, setCanActivateWomenOnly] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
@@ -19,13 +21,15 @@ export default function DriverPassengerPreferenceCard() {
     async function fetchPreferences() {
       try {
         setLoading(true);
+        setLoadError(false);
         const res = await axios.get("/api/partner/preferences/safety");
         if (isSubscribed && res.data?.success) {
           setPolicy(res.data.driverPassengerPolicy || "all_eligible");
           setInitialPolicy(res.data.driverPassengerPolicy || "all_eligible");
           setCanActivateWomenOnly(Boolean(res.data.canActivateWomenOnly));
-        }
+        } else if (isSubscribed) setLoadError(true);
       } catch (err: any) {
+        if (isSubscribed) setLoadError(true);
         console.warn("Could not load driver safety preferences:", err);
       } finally {
         if (isSubscribed) {
@@ -39,7 +43,7 @@ export default function DriverPassengerPreferenceCard() {
     return () => {
       isSubscribed = false;
     };
-  }, []);
+  }, [attempt]);
 
   const handleSave = async () => {
     try {
@@ -67,10 +71,12 @@ export default function DriverPassengerPreferenceCard() {
   if (loading) {
     return (
       <div className="p-5 rounded-[12px] bg-[var(--surface-raised)] border border-[var(--border-default)] flex items-center justify-center min-h-[100px]">
-        <Loader2 size={20} className="animate-spin text-[var(--accent-ink)]" />
+        <Loader2 size={20} className="motion-safe:animate-spin text-[var(--accent-ink)]" />
       </div>
     );
   }
+
+  if (loadError) return <div className="p-4"><p role="alert" className="text-sm text-[var(--text-secondary)]">Couldn’t load passenger preferences. No settings were changed.</p><button type="button" onClick={() => setAttempt(x => x + 1)} className="min-h-11 text-sm font-semibold underline">Retry preferences</button></div>;
 
   const hasChanges = policy !== initialPolicy;
 
@@ -100,6 +106,7 @@ export default function DriverPassengerPreferenceCard() {
         <button
           type="button"
           onClick={() => setPolicy("all_eligible")}
+          aria-pressed={policy === "all_eligible"}
           className={`flex items-start gap-3 p-4 rounded-[10px] border text-left transition-all min-h-[64px] touch-manipulation cursor-pointer ${
             policy === "all_eligible"
               ? "border-[var(--midnight)] bg-[var(--ice)] dark:bg-[var(--midnight)]/30 ring-1 ring-[var(--midnight)]"
@@ -124,6 +131,7 @@ export default function DriverPassengerPreferenceCard() {
         <button
           type="button"
           disabled={!canActivateWomenOnly}
+          aria-pressed={policy === "women_only"}
           onClick={() => canActivateWomenOnly && setPolicy("women_only")}
           className={`flex items-start gap-3 p-4 rounded-[10px] border text-left transition-all min-h-[64px] touch-manipulation ${
             !canActivateWomenOnly

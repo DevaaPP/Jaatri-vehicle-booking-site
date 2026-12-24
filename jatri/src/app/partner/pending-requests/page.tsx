@@ -2,6 +2,7 @@
 
 
 
+import { DriverOfferFacts } from "@/features/partner/components/DriverDashboardPanels";
 import { PartnerPageTitle, PartnerWorkspaceNav, partnerSecondaryAction } from "@/features/partner/components/PartnerWorkspace";
 import { useEffect, useRef, useState } from "react";
 import axios from "axios";
@@ -13,7 +14,6 @@ import {
   MapPin,
   Navigation,
   Loader2,
-  IndianRupee,
   Clock,
   Zap,
 } from "lucide-react";
@@ -25,6 +25,11 @@ type Booking = {
   pickupAddress: string;
   dropAddress: string;
   fare: number;
+  partnerAmount?: number;
+  tripDurationMinutes?: number;
+  estimatedDropoffTime?: string;
+  isScheduled?: boolean;
+  scheduledPickupTime?: string;
   createdAt: string;
   offerExpiresAt?: number;
 };
@@ -183,7 +188,7 @@ export default function VendorPendingPage() {
                         <p className="text-[10px] sm:text-xs uppercase text-[var(--accent-ink)] mb-0.5 sm:mb-1 font-bold tracking-wider">
                           Pickup Location
                         </p>
-                        <p className="text-[var(--text-primary)] font-semibold text-xs sm:text-base leading-snug">
+                        <p className="text-[var(--text-primary)] font-semibold text-sm sm:text-base leading-snug break-words">
                           {booking.pickupAddress}
                         </p>
                       </div>
@@ -197,7 +202,7 @@ export default function VendorPendingPage() {
                         <p className="text-[10px] sm:text-xs uppercase text-[#992f22] dark:text-[#ffab9c] mb-0.5 sm:mb-1 font-bold tracking-wider">
                           Drop Location
                         </p>
-                        <p className="text-[var(--text-primary)] font-semibold text-xs sm:text-base leading-snug">
+                        <p className="text-[var(--text-primary)] font-semibold text-sm sm:text-base leading-snug break-words">
                           {booking.dropAddress}
                         </p>
                       </div>
@@ -211,6 +216,7 @@ export default function VendorPendingPage() {
                           month: "short",
                           year: "numeric",
                           hour: "2-digit",
+                          timeZone: "Asia/Kolkata",
                           minute: "2-digit",
                         })}
                       </span>
@@ -219,15 +225,7 @@ export default function VendorPendingPage() {
 
                   {/* Right Side */}
                   <div className="flex flex-col justify-between lg:items-end gap-4 sm:gap-6 w-full lg:w-auto pt-3 sm:pt-0 border-t sm:border-t-0 border-[var(--border-default)]">
-                    <div className="text-left lg:text-right">
-                      <p className="text-[10px] sm:text-xs tracking-wider text-[var(--text-secondary)] uppercase mb-0.5 sm:mb-1 font-bold">
-                        Estimated Fare
-                      </p>
-                      <div className="flex items-center gap-1.5 sm:gap-2 text-2xl sm:text-3xl font-bold text-[var(--text-primary)] lg:justify-end">
-                        <IndianRupee size={20} className="text-[var(--accent-ink)]" />
-                        {booking.fare}
-                      </div>
-                    </div>
+                    <div className="w-full space-y-3"><DriverOfferFacts offer={booking} /></div>
 
                     <div className="flex gap-3 w-full lg:w-auto">
                       <button
@@ -273,29 +271,9 @@ export default function VendorPendingPage() {
                   <span className="w-2.5 h-2.5 rounded-full bg-[var(--midnight)] dark:bg-[var(--accent-mint)] motion-safe:animate-ping" />
                   <h2 id="driver-offer-title" data-dialog-heading tabIndex={-1} className="text-base font-semibold">Incoming ride offer</h2>
                 </div>
-                {/* 45s Circular Countdown Ring */}
-                <div className="relative w-12 h-12 flex items-center justify-center">
-                  <svg className="w-12 h-12 -rotate-90">
-                    <circle cx="24" cy="24" r="20" stroke="currentColor" strokeWidth="4" className="text-[#b8c7ca] dark:text-[#374d62]" fill="transparent" />
-                    <circle
-                      cx="24" cy="24" r="20" stroke="currentColor" strokeWidth="4"
-                      className="text-[var(--accent-ink)] transition-all duration-1000"
-                      fill="transparent"
-                      strokeDasharray={125.6}
-                      strokeDashoffset={125.6 * (1 - timeLeft / 45)}
-                    />
-                  </svg>
-                  <span className="absolute font-bold text-sm text-[var(--text-primary)]">{timeLeft}s</span>
-                </div>
+                <span aria-live="off" className="rounded-lg bg-[var(--surface-subtle)] px-3 py-2 text-sm font-semibold tabular-nums">{timeLeft}s left</span>
               </div>
-
-              {/* Fare Banner */}
-              <div className="bg-[var(--background)] border border-[var(--border-default)] rounded-[12px] p-5 text-center mb-5">
-                <p className="text-[var(--text-secondary)] text-[10px] font-bold mb-1">Estimated Fare</p>
-                <div className="text-4xl font-bold text-[var(--text-primary)] flex items-center justify-center gap-1 font-sans">
-                  <IndianRupee size={28} className="text-[var(--accent-ink)]" /> {activeDispatch.fare}
-                </div>
-              </div>
+              <div className="mb-5 space-y-3"><DriverOfferFacts offer={activeDispatch} /></div>
 
               {/* Pickup & Drop Details */}
               <div className="bg-[var(--background)] border border-[var(--border-default)] rounded-[12px] p-4 space-y-3 mb-6">
@@ -303,9 +281,9 @@ export default function VendorPendingPage() {
                   <div className="w-8 h-8 rounded-[6px] bg-[var(--surface-subtle)] flex items-center justify-center flex-shrink-0 mt-0.5 border border-[var(--border-default)]">
                     <MapPin size={16} className="text-[var(--accent-ink)]" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-[10px] font-bold text-[var(--accent-ink)] ">Pickup</p>
-                    <p className="text-sm font-semibold text-[var(--text-primary)] leading-snug">{activeDispatch.pickupAddress}</p>
+                    <p className="text-sm font-semibold text-[var(--text-primary)] leading-snug break-words">{activeDispatch.pickupAddress}</p>
                   </div>
                 </div>
                 <div className="h-px bg-[#b8c7ca] dark:bg-[#374d62] ml-11" />
@@ -313,9 +291,9 @@ export default function VendorPendingPage() {
                   <div className="w-8 h-8 rounded-[6px] bg-[#992f22]/10 dark:bg-[#ffab9c]/20 flex items-center justify-center flex-shrink-0 mt-0.5 border border-[#992f22]/20 dark:border-[#ffab9c]/30">
                     <Navigation size={16} className="text-[#992f22] dark:text-[#ffab9c]" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-[10px] font-bold text-[#992f22] dark:text-[#ffab9c] ">Drop</p>
-                    <p className="text-sm font-semibold text-[var(--text-primary)] leading-snug">{activeDispatch.dropAddress}</p>
+                    <p className="text-sm font-semibold text-[var(--text-primary)] leading-snug break-words">{activeDispatch.dropAddress}</p>
                   </div>
                 </div>
               </div>

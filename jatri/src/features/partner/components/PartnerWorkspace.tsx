@@ -1,14 +1,16 @@
 import { FlowSteps } from "@/shared/components/FlowSteps";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, CalendarDays, Car, ClipboardList, LayoutGrid, Wallet, CircleHelp } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Car, ClipboardList, LayoutGrid, Wallet, CircleHelp, Navigation, UserRound } from "lucide-react";
 
 const workspaceLinks = [
   { title: "Overview", href: "/partners/dashboard", icon: LayoutGrid, key: "overview" },
   { title: "Requests", href: "/partner/pending-requests", icon: ClipboardList, key: "requests" },
+  { title: "Active ride", href: "/partner/active-ride", icon: Navigation, key: "active" },
   { title: "Trips", href: "/partner/bookings", icon: CalendarDays, key: "trips" },
   { title: "Wallet", href: "/partner/wallet", icon: Wallet, key: "wallet" },
   { title: "Support", href: "/help/requests", icon: CircleHelp, key: "support" },
+  { title: "Account", href: "/account", icon: UserRound, key: "account" },
 ] as const;
 
 export const partnerAction = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--action-bg)] px-4 text-sm font-semibold text-[var(--action-fg)] transition-colors hover:opacity-90 disabled:opacity-50";
@@ -16,13 +18,17 @@ export const partnerSecondaryAction = "inline-flex min-h-11 items-center justify
 
 export function PartnerWorkspaceNav({ current }: { current: typeof workspaceLinks[number]["key"] }) {
   return (
-    <nav aria-label="Driver workspace" className="border-b border-[var(--border-default)] bg-[var(--surface-raised)]">
-      <div className="mx-auto flex max-w-5xl flex-col gap-2 px-4 pt-3 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:px-6 sm:py-3">
+    <nav aria-label="Driver workspace" className="border-b border-[var(--border-subtle)] bg-[var(--surface-raised)]">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6 md:py-3">
         <Link href="/partners/dashboard" className="inline-flex min-h-11 w-fit items-center gap-2 rounded-lg pr-2 font-semibold text-[var(--text-primary)]">
           <span className="grid size-8 place-items-center rounded-lg bg-[var(--accent-mint)] text-[var(--midnight)]"><Car size={17} aria-hidden="true" /></span>
           Jaatri <span className="font-medium text-[var(--text-secondary)]">for drivers</span>
         </Link>
-        <div className="grid grid-cols-5 gap-1 sm:flex sm:gap-1">
+        <div className="flex items-center gap-1 md:hidden">
+          <Link href="/account" aria-label="Account" className="grid size-11 place-items-center rounded-lg text-[var(--accent-ink)] hover:bg-[var(--surface-subtle)]"><UserRound size={21} aria-hidden="true" /></Link>
+          <Link href="/help/requests" aria-label="Driver help centre" className="grid size-11 place-items-center rounded-lg text-[var(--accent-ink)] hover:bg-[var(--surface-subtle)]"><CircleHelp size={21} aria-hidden="true" /></Link>
+        </div>
+        <div className="hidden flex-wrap items-center gap-1 md:flex">
           {workspaceLinks.map(({ title, href, icon: Icon, key }) => (
             <Link
               aria-current={key === current ? "page" : undefined}
@@ -49,10 +55,10 @@ export function PartnerPageTitle({ label, title, description, actions }: {
   actions?: ReactNode;
 }) {
   return (
-    <header className="mb-5 flex flex-col gap-4 border-b border-[var(--border-default)] pb-5 sm:mb-7 sm:flex-row sm:items-end sm:justify-between sm:pb-7">
+    <header className="mb-5 flex flex-col gap-3 border-b border-[var(--border-subtle)] pb-4 sm:mb-7 sm:flex-row sm:items-end sm:justify-between sm:pb-6">
       <div>
         {label && <p className="mb-2 text-xs font-semibold text-[var(--text-secondary)]">{label}</p>}
-        <h1 className="text-3xl leading-tight font-semibold tracking-[-0.04em] text-[var(--text-primary)] sm:text-4xl">{title}</h1>
+        <h1 className="text-2xl leading-tight font-bold tracking-tight text-[var(--text-primary)] sm:text-3xl">{title}</h1>
         <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-[var(--text-secondary)]">{description}</p>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2 sm:shrink-0">{actions}</div>}
