@@ -1,11 +1,16 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import MobileBottomNav from "./MobileBottomNav";
-const state = vi.hoisted(() => ({ path: "/account" }));
+const state = vi.hoisted(() => ({
+  path: "/account",
+  status: "authenticated" as "authenticated" | "unauthenticated" | "loading",
+  sessionUser: { role: "user" } as { role: string } | null,
+  reduxUser: null as { role: string } | null,
+}));
 vi.mock("next/navigation", () => ({ usePathname: () => state.path }));
-vi.mock("react-redux", () => ({ useSelector: () => null }));
-vi.mock("next-auth/react", () => ({ useSession: () => ({ data: { user: { role: "user" } } }) }));
+vi.mock("react-redux", () => ({ useSelector: () => state.reduxUser }));
+vi.mock("next-auth/react", () => ({ useSession: () => ({ data: state.sessionUser ? { user: state.sessionUser } : null, status: state.status }) }));
 vi.mock("@/context/LanguageContext", () => ({ LocalizedText: ({ fallback }: { fallback: string }) => fallback }));
 const render = (path: string) => {
   state.path = path;
@@ -13,6 +18,44 @@ const render = (path: string) => {
 };
 const link = (html: string, href: string) => html.match(new RegExp(`<a[^>]*href="${href.replace("?", "\\?")}"[^>]*>.*?</a>`))?.[0] || "";
 describe("mobile app navigation", () => {
+  beforeEach(() => {
+    state.status = "authenticated";
+    state.sessionUser = { role: "user" };
+    state.reduxUser = null;
+  });
+  it("shows exactly Explore and Book for unauthenticated visitors", () => {
+    state.status = "unauthenticated";
+    state.sessionUser = null;
+    const html = render("/");
+    expect([...html.matchAll(/<a[^>]*href="([^"]+)"/g)].map(match => match[1])).toEqual(["/explore", "/book?fresh=true"]);
+    expect(html).toContain("grid-cols-2");
+    expect(link(html, "/book?fresh=true")).toContain("action-bg");
+    expect(link(render("/fleet"), "/explore")).toContain('aria-current="location"');
+  });
+  it("does not expose previous account or driver tabs while signing out or loading", () => {
+    state.reduxUser = { role: "vendor" };
+    for (const status of ["unauthenticated", "loading"] as const) {
+      state.status = status;
+      state.sessionUser = status === "loading" ? { role: "vendor" } : null;
+      const html = render("/partner/pending-requests");
+      expect([...html.matchAll(/<a[^>]*href="([^"]+)"/g)].map(match => match[1])).toEqual(["/explore", "/book?fresh=true"]);
+      expect(html).not.toContain("Partner mobile navigation");
+    }
+  });
+  it("retains the signed-in rider and driver destinations", () => {
+    const rider = render("/");
+    expect([...rider.matchAll(/<a[^>]*href="([^"]+)"/g)].map(match => match[1])).toEqual(["/", "/explore", "/book?fresh=true", "/bookings", "/account"]);
+    expect(rider).toContain("grid-cols-5");
+    state.sessionUser = { role: "vendor" };
+    const driver = render("/partners/dashboard");
+    expect([...driver.matchAll(/<a[^>]*href="([^"]+)"/g)].map(match => match[1])).toEqual(["/partners/dashboard", "/partner/pending-requests", "/partner/active-ride", "/partner/bookings", "/partner/wallet"]);
+    expect(driver).toContain("grid-cols-5");
+  });
+  it("preserves the full-screen booking and sign-in exclusions for guests", () => {
+    state.status = "unauthenticated";
+    state.sessionUser = null;
+    for (const path of ["/book", "/checkout", "/sign-in", "/ride/fixture"]) expect(render(path)).toBe("");
+  });
   it("indicates the Account destination without highlighting Book as a competing primary action", () => {
     const html = render("/account");
     expect(link(html, "/account")).toContain('aria-current="page"');
