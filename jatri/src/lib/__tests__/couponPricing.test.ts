@@ -20,7 +20,7 @@ describe("platform-funded first-ride coupon pricing", () => {
     const discounted = applyCouponToBreakdown(base, promo);
     const original = freezeVendorFare(base.totalFare, base);
     const paid = couponVendorSplit(promo, discounted);
-    expect(promo.discountAmount).toBe(base.platformFee);
+    expect(promo.discountAmount).toBe(Math.floor(base.platformFee));
     expect(discounted.totalFare).toBe(base.totalFare - promo.discountAmount);
     expect(discounted.taxes).toBe(base.taxes);
     expect(discounted.couponDiscount).toBe(promo.discountAmount);
@@ -41,7 +41,7 @@ describe("platform-funded first-ride coupon pricing", () => {
   });
 
   it("enforces percentage caps and rejects missing caps, stacking, and arrears", () => {
-    expect(getAppliedCoupon(percentage, base, true).discountAmount).toBe(7);
+    expect(getAppliedCoupon(percentage, base, true).discountAmount).toBe(Math.min(7, Math.floor(base.platformFee)));
     expect(() => getAppliedCoupon({ ...percentage, maximumDiscount: null }, base, true)).toThrow(CouponUnavailable);
     expect(() => getAppliedCoupon(fixed, { ...base, discount: 2 }, true)).toThrow(/can’t be combined/);
     expect(() => getAppliedCoupon(fixed, { ...base, cancellationDues: 2 }, true)).toThrow(/unpaid dues/);

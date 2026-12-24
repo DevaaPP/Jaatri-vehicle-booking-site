@@ -27,9 +27,15 @@ describe("admin fare controls", () => {
   it("rejects unsupported classes, non-numeric edits, inactive fare fields, impossible distance ranges and missing reasons", () => {
     for (const update of [
       { ...candidate, vehicleType: "__proto__" }, { ...candidate, changes: { taxRate: "0.9" } },
-      { ...candidate, changes: { pricePerMinute: 50 } }, { ...candidate, changes: { taxRate: 2 } },
+      { ...candidate, changes: { pricePerMinute: 50 } }, { ...candidate, changes: { rideGstRate: 2 } },
+      { ...candidate, changes: { platformFeeRate: 2 } }, { ...candidate, changes: { platformGstRate: -1 } },
+      { ...candidate, changes: { baseIncludedKm: 40 } }, { ...candidate, changes: { baseIncludedKm: 1.55 } },
       { ...candidate, changes: { minDistance: 120, maxDistance: 150 } }, { ...candidate, reason: "" },
     ]) expect(() => validateAdminFareChange(update)).toThrow();
+  });
+  it("accepts a valid per-vehicle time rate and included distance", () => {
+    const updated = validateAdminFareChange({ ...candidate, changes: { durationRatePerMinute: 0.75, baseIncludedKm: 2 } });
+    expect(updated.rate).toMatchObject({ durationRatePerMinute: 0.75, baseIncludedKm: 2 });
   });
   it("denies anonymous and non-admin reads and writes without opening a data connection", async () => {
     for (const user of [null, { user: { id: "viewer", role: "user" } }]) {

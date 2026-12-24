@@ -19,13 +19,17 @@ export function mergeFareRates(rows: ReadonlyArray<Record<string, unknown>> = []
     if (!Object.hasOwn(DEFAULT_VEHICLE_RATES, key)) continue;
     const rate = { ...merged[key] };
     for (const field of Object.keys(rate) as (keyof VehicleRateConfig)[]) {
-      const value = row[field];
+      // The new Toto base replaces any legacy ₹20 value. Only an explicit new-generation edit overrides it.
+      const value = key === "e-rickshaw" && field === "baseFare" ? row.baseFareV2 : row[field];
       if (typeof value !== "number" || !Number.isFinite(value) || value < 0) continue;
-      if (field === "taxRate" && value > 1) continue;
+      if (["platformFeeRate", "rideGstRate", "platformGstRate"].includes(field) && value > 1) continue;
       if (field === "multiplier" && value <= 0) continue;
       rate[field] = value;
     }
-    if (rate.minDistance <= rate.maxDistance) merged[key] = rate;
+    if (rate.minDistance <= rate.maxDistance) {
+      rate.baseIncludedKm = Math.min(rate.baseIncludedKm, Math.floor(fareDistanceLimits(key, { [key]: rate })!.max * 10) / 10);
+      merged[key] = rate;
+    }
   }
   return merged;
 }

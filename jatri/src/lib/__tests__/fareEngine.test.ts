@@ -1,4 +1,4 @@
-﻿import { describe, it, expect } from "vitest";
+import { describe, it, expect } from "vitest";
 import {
   calculateFareBreakdown,
   calculateWaitingFee,
@@ -14,19 +14,26 @@ describe("Fare Engine Pricing Architecture and Calculations", () => {
       expect(breakdown.distanceKm).toBe(10);
       expect(breakdown.baseFare).toBe(carRates.baseFare);
       expect(breakdown.pricePerKm).toBe(carRates.pricePerKm);
-      expect(breakdown.distanceFare).toBe(10 * carRates.pricePerKm);
-
-      // Total fare must equal baseFare + distanceFare + platformFee + taxes (rounded)
-      const expectedSubtotal = carRates.baseFare + 10 * carRates.pricePerKm;
-      const expectedTaxes = Math.round((expectedSubtotal + carRates.platformFee) * carRates.taxRate);
-      expect(breakdown.totalFare).toBe(expectedSubtotal + carRates.platformFee + expectedTaxes);
+      expect(breakdown.baseIncludedKm).toBe(3);
+      expect(breakdown.billableDistanceKm).toBe(7);
+      expect(breakdown.distanceFare).toBe(115.5);
+      expect(breakdown.timeFare).toBe(24);
+      expect(breakdown.platformFee).toBe(10.73);
+      expect(breakdown.rideGst).toBe(10.73);
+      expect(breakdown.platformGst).toBe(1.93);
+      expect(breakdown.taxes).toBe(12.66);
+      expect(breakdown.totalFare).toBe(238);
+      expect(breakdown.roundingAdjustment).toBe(0.11);
     });
 
-    it("ensures time ETA is purely informational and has 0 fare impact", () => {
+    it("prices estimated travel time, and uses the route duration when provided", () => {
       const breakdown = calculateFareBreakdown("bike", 5);
-      expect(breakdown.pricePerMinute).toBe(0);
-      expect(breakdown.timeFare).toBe(0);
-      expect(breakdown.timeMinutes).toBeGreaterThan(0); // Informational ETA estimate
+      expect(breakdown.pricePerMinute).toBe(0.5);
+      expect(breakdown.timeFare).toBe(6);
+      expect(breakdown.timeMinutes).toBe(12);
+      const route = calculateFareBreakdown("bike", 5, undefined, undefined, 0, false, undefined, undefined, 0, 20);
+      expect(route.timeFare).toBe(10);
+      expect(route.timeMinutes).toBe(20);
     });
 
     it("enforces minimum base fare on very short 0 km or 0.1 km trips", () => {
@@ -38,6 +45,11 @@ describe("Fare Engine Pricing Architecture and Calculations", () => {
     });
   });
 
+  it("charges only extra distance for Toto, including the exact fee and separate GST", () => {
+    const b = calculateFareBreakdown("toto", 5);
+    expect(b).toMatchObject({ vehicleType: "e-rickshaw", baseFare: 10, baseIncludedKm: 1.5, billableDistanceKm: 3.5,
+      distanceFare: 28, timeFare: 6, platformFee: 2.2, rideGst: 2.2, platformGst: 0.4, taxes: 2.6, totalFare: 49, roundingAdjustment: 0.2 });
+  });
   describe("Waiting Charges Calculation", () => {
     it("charges zero when driver waiting time is within the free window (3 mins)", () => {
       const arrivedAt = new Date("2026-10-21T10:00:00Z");
@@ -93,7 +105,7 @@ describe("Fare Engine Pricing Architecture and Calculations", () => {
   });
 
   describe("Fleet Vehicle Types Consistency", () => {
-    const fleets = ["scooty", "bike", "auto", "e-rickshaw", "mini", "car", "priority", "loading", "truck"];
+    const fleets = Object.keys(DEFAULT_VEHICLE_RATES);
 
     fleets.forEach((fleet) => {
       it(`calculates a positive and valid total fare for ${fleet}`, () => {
@@ -102,6 +114,14 @@ describe("Fare Engine Pricing Architecture and Calculations", () => {
         expect(breakdown.baseFare).toBeGreaterThan(0);
         expect(breakdown.pricePerKm).toBeGreaterThan(0);
         expect(breakdown.taxes).toBeGreaterThanOrEqual(0);
+        const included = DEFAULT_VEHICLE_RATES[fleet].baseIncludedKm;
+        expect(calculateFareBreakdown(fleet, included - 0.1).distanceFare).toBe(0);
+        expect(calculateFareBreakdown(fleet, included).distanceFare).toBe(0);
+        expect(calculateFareBreakdown(fleet, included + 1).distanceFare).toBe(DEFAULT_VEHICLE_RATES[fleet].pricePerKm);
+        expect(breakdown.platformFeeRate).toBe(0.05);
+        expect(breakdown.taxRate).toBe(0.05);
+        expect(breakdown.platformGstRate).toBe(0.18);
+        expect(Math.round((breakdown.rideGst! + breakdown.platformGst!) * 100)).toBe(Math.round(breakdown.taxes * 100));
       });
     });
   });

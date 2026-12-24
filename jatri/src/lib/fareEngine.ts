@@ -1,18 +1,24 @@
-﻿/**
+/**
  * RideNow Pricing Engine (Phase 6 Architecture)
- * Authoritative distance-only upfront pricing, dynamic waiting charge calculations,
+ * Authoritative distance and estimated-duration upfront pricing, dynamic waiting charge calculations,
  * transparent itemized fare breakdown, and route recalculation.
  */
 
 export interface IFareBreakdown {
   vehicleType: string;
   baseFare: number;
+  baseIncludedKm?: number;
+  billableDistanceKm?: number;
+  platformFeeRate?: number;
+  platformGstRate?: number;
+  rideGst?: number;
+  platformGst?: number;
   distanceKm: number;
   pricePerKm: number;
   distanceFare: number;
-  timeMinutes: number; // Informational ETA only, NEVER added to pricing
-  pricePerMinute: number; // Always 0 (Distance-only authoritative pricing)
-  timeFare: number; // Always 0
+  timeMinutes: number; // Estimated travel time, fixed in the accepted quote
+  pricePerMinute: number;
+  timeFare: number;
   waitingMinutes: number;
   waitingCharge: number;
   platformFee: number;
@@ -36,11 +42,13 @@ export interface IFareBreakdown {
 export interface VehicleRateConfig {
   baseFare: number;
   pricePerKm: number;
-  pricePerMinute: number;
+  durationRatePerMinute: number;
   waitingChargePerMinute: number;
   freeWaitingMinutes: number;
-  platformFee: number;
-  taxRate: number;
+  baseIncludedKm: number;
+  platformFeeRate: number;
+  rideGstRate: number;
+  platformGstRate: number;
   cancellationFee: number;
   multiplier: number;
   minDistance: number;
@@ -56,11 +64,13 @@ export const DEFAULT_VEHICLE_RATES: Record<string, VehicleRateConfig> = {
   scooty: {
     baseFare: 20,
     pricePerKm: 7.0,
-    pricePerMinute: 0,
+    durationRatePerMinute: 0.5,
     waitingChargePerMinute: 1.5,
     freeWaitingMinutes: 3,
-    platformFee: 10,
-    taxRate: 0.05,
+    baseIncludedKm: 1,
+    platformFeeRate: 0.05,
+    rideGstRate: 0.05,
+    platformGstRate: 0.18,
     cancellationFee: 20,
     multiplier: 1.0,
     minDistance: 0,
@@ -69,11 +79,13 @@ export const DEFAULT_VEHICLE_RATES: Record<string, VehicleRateConfig> = {
   bike: {
     baseFare: 25,
     pricePerKm: 8.0,
-    pricePerMinute: 0,
+    durationRatePerMinute: 0.5,
     waitingChargePerMinute: 1.5,
     freeWaitingMinutes: 3,
-    platformFee: 12,
-    taxRate: 0.05,
+    baseIncludedKm: 1,
+    platformFeeRate: 0.05,
+    rideGstRate: 0.05,
+    platformGstRate: 0.18,
     cancellationFee: 25,
     multiplier: 1.0,
     minDistance: 0,
@@ -82,24 +94,28 @@ export const DEFAULT_VEHICLE_RATES: Record<string, VehicleRateConfig> = {
   auto: {
     baseFare: 35,
     pricePerKm: 11.5,
-    pricePerMinute: 0,
+    durationRatePerMinute: 0.75,
     waitingChargePerMinute: 2.0,
     freeWaitingMinutes: 3,
-    platformFee: 12,
-    taxRate: 0.05,
+    baseIncludedKm: 2,
+    platformFeeRate: 0.05,
+    rideGstRate: 0.05,
+    platformGstRate: 0.18,
     cancellationFee: 35,
     multiplier: 1.0,
     minDistance: 0,
     maxDistance: 35,
   },
   "e-rickshaw": {
-    baseFare: 20,
+    baseFare: 10,
     pricePerKm: 8.0,
-    pricePerMinute: 0,
+    durationRatePerMinute: 0.5,
     waitingChargePerMinute: 1.5,
     freeWaitingMinutes: 3,
-    platformFee: 10,
-    taxRate: 0.05,
+    baseIncludedKm: 1.5,
+    platformFeeRate: 0.05,
+    rideGstRate: 0.05,
+    platformGstRate: 0.18,
     cancellationFee: 20,
     multiplier: 1.0,
     minDistance: 0,
@@ -108,11 +124,13 @@ export const DEFAULT_VEHICLE_RATES: Record<string, VehicleRateConfig> = {
   mini: {
     baseFare: 55,
     pricePerKm: 13.5,
-    pricePerMinute: 0,
+    durationRatePerMinute: 0.75,
     waitingChargePerMinute: 2.0,
     freeWaitingMinutes: 4,
-    platformFee: 15,
-    taxRate: 0.05,
+    baseIncludedKm: 3,
+    platformFeeRate: 0.05,
+    rideGstRate: 0.05,
+    platformGstRate: 0.18,
     cancellationFee: 45,
     multiplier: 1.0,
     minDistance: 0,
@@ -121,11 +139,13 @@ export const DEFAULT_VEHICLE_RATES: Record<string, VehicleRateConfig> = {
   car: {
     baseFare: 75,
     pricePerKm: 16.5,
-    pricePerMinute: 0,
+    durationRatePerMinute: 1,
     waitingChargePerMinute: 2.5,
     freeWaitingMinutes: 4,
-    platformFee: 15,
-    taxRate: 0.05,
+    baseIncludedKm: 3,
+    platformFeeRate: 0.05,
+    rideGstRate: 0.05,
+    platformGstRate: 0.18,
     cancellationFee: 50,
     multiplier: 1.0,
     minDistance: 0,
@@ -134,11 +154,13 @@ export const DEFAULT_VEHICLE_RATES: Record<string, VehicleRateConfig> = {
   priority: {
     baseFare: 110,
     pricePerKm: 21.0,
-    pricePerMinute: 0,
+    durationRatePerMinute: 1.25,
     waitingChargePerMinute: 3.0,
     freeWaitingMinutes: 5,
-    platformFee: 20,
-    taxRate: 0.05,
+    baseIncludedKm: 3,
+    platformFeeRate: 0.05,
+    rideGstRate: 0.05,
+    platformGstRate: 0.18,
     cancellationFee: 75,
     multiplier: 1.0,
     minDistance: 0,
@@ -147,11 +169,13 @@ export const DEFAULT_VEHICLE_RATES: Record<string, VehicleRateConfig> = {
   loading: {
     baseFare: 110,
     pricePerKm: 20.0,
-    pricePerMinute: 0,
+    durationRatePerMinute: 1.25,
     waitingChargePerMinute: 3.5,
     freeWaitingMinutes: 5,
-    platformFee: 20,
-    taxRate: 0.05,
+    baseIncludedKm: 3,
+    platformFeeRate: 0.05,
+    rideGstRate: 0.05,
+    platformGstRate: 0.18,
     cancellationFee: 75,
     multiplier: 1.0,
     minDistance: 0,
@@ -160,11 +184,13 @@ export const DEFAULT_VEHICLE_RATES: Record<string, VehicleRateConfig> = {
   truck: {
     baseFare: 160,
     pricePerKm: 26.0,
-    pricePerMinute: 0,
+    durationRatePerMinute: 1.5,
     waitingChargePerMinute: 5.0,
     freeWaitingMinutes: 10,
-    platformFee: 30,
-    taxRate: 0.05,
+    baseIncludedKm: 5,
+    platformFeeRate: 0.05,
+    rideGstRate: 0.05,
+    platformGstRate: 0.18,
     cancellationFee: 100,
     multiplier: 1.0,
     minDistance: 0,
@@ -173,11 +199,13 @@ export const DEFAULT_VEHICLE_RATES: Record<string, VehicleRateConfig> = {
   intercity: {
     baseFare: 250,
     pricePerKm: 14.0,
-    pricePerMinute: 0,
+    durationRatePerMinute: 0.5,
     waitingChargePerMinute: 2.5,
     freeWaitingMinutes: 10,
-    platformFee: 25,
-    taxRate: 0.05,
+    baseIncludedKm: 10,
+    platformFeeRate: 0.05,
+    rideGstRate: 0.05,
+    platformGstRate: 0.18,
     cancellationFee: 100,
     multiplier: 1.0,
     minDistance: 25,
@@ -257,7 +285,8 @@ export function calculateFareBreakdown(
   isStudent: boolean = false,
   waitingDetails?: { arrivedAt?: Date | string | null; startedAt?: Date | string | null },
   studentSettings?: StudentProgramEconomics,
-  cancellationDues: number = 0
+  cancellationDues: number = 0,
+  estimatedDurationMinutes?: number
 ): IFareBreakdown {
   let vType = (vehicleType || "car").toLowerCase();
   if (vType === "toto" || vType === "erickshaw" || vType === "e_rickshaw") { vType = "e-rickshaw"; }
@@ -270,15 +299,21 @@ export function calculateFareBreakdown(
 
   const baseFarePaise = toPaise(cfg.baseFare);
   const pricePerKmPaise = toPaise(cfg.pricePerKm);
-  const platformFeePaise = toPaise(cfg.platformFee ?? 15);
-  const taxRate = cfg.taxRate ?? 0.05;
+  const taxRate = cfg.rideGstRate;
+  const platformFeeRate = cfg.platformFeeRate;
+  const platformGstRate = cfg.platformGstRate;
   const cancellationFee = fromPaise(toPaise(cfg.cancellationFee ?? 50));
   const tenthsKm = Number.isFinite(distanceKm) ? Math.max(0, Math.round(distanceKm * 10)) : 0;
   const distKm = tenthsKm / 10;
-  const distanceFarePaise = roundWholeRupees((tenthsKm * pricePerKmPaise) / 10);
+  const includedTenthsKm = Math.max(0, Math.round(cfg.baseIncludedKm * 10));
+  const billableTenthsKm = Math.max(0, tenthsKm - includedTenthsKm);
+  const distanceFarePaise = Math.round((billableTenthsKm * pricePerKmPaise) / 10);
 
-  // Time estimate: Informational ETA only, NEVER factored into fare calculation
-  const timeMinutes = Math.max(3, Math.round((distKm / 25) * 60));
+  // Charge the estimated route duration (not pickup wait or actual traffic after acceptance).
+  const timeMinutes = Math.max(1, Math.round(Number.isFinite(estimatedDurationMinutes) && estimatedDurationMinutes! > 0
+    ? estimatedDurationMinutes! : (distKm / 25) * 60));
+  const pricePerMinutePaise = toPaise(cfg.durationRatePerMinute);
+  const timeFarePaise = timeMinutes * pricePerMinutePaise;
 
   // Waiting charge calculation
   let waitingMinutes = 0;
@@ -295,10 +330,13 @@ export function calculateFareBreakdown(
   }
 
   const surgeMultiplier = overrideSurge ?? cfg.multiplier ?? 1;
-  const rawSubtotal = baseFarePaise + distanceFarePaise;
-  const surgeAmountPaise = roundWholeRupees(rawSubtotal * (surgeMultiplier - 1));
+  const rawSubtotal = baseFarePaise + distanceFarePaise + timeFarePaise;
+  const surgeAmountPaise = Math.round(rawSubtotal * (surgeMultiplier - 1));
   const subtotalWithSurge = Math.max(0, rawSubtotal + surgeAmountPaise + toPaise(waitingCharge));
-  const taxesPaise = roundWholeRupees((subtotalWithSurge + platformFeePaise) * taxRate);
+  const platformFeePaise = Math.round(subtotalWithSurge * platformFeeRate);
+  const rideGstPaise = Math.round(subtotalWithSurge * taxRate);
+  const platformGstPaise = Math.round(platformFeePaise * platformGstRate);
+  const taxesPaise = rideGstPaise + platformGstPaise;
   const totalBeforeDiscount = subtotalWithSurge + platformFeePaise + taxesPaise;
 
   const stuCfg = { ...DEFAULT_STUDENT_CONFIG, ...studentSettings };
@@ -330,12 +368,18 @@ export function calculateFareBreakdown(
   return {
     vehicleType: vType,
     baseFare: fromPaise(baseFarePaise),
+    baseIncludedKm: includedTenthsKm / 10,
+    billableDistanceKm: billableTenthsKm / 10,
+    platformFeeRate,
+    platformGstRate,
+    rideGst: fromPaise(rideGstPaise),
+    platformGst: fromPaise(platformGstPaise),
     distanceKm: distKm,
     pricePerKm: fromPaise(pricePerKmPaise),
     distanceFare: fromPaise(distanceFarePaise),
     timeMinutes,
-    pricePerMinute: 0,
-    timeFare: 0,
+    pricePerMinute: fromPaise(pricePerMinutePaise),
+    timeFare: fromPaise(timeFarePaise),
     waitingMinutes,
     waitingCharge,
     platformFee: fromPaise(platformFeePaise),
@@ -365,10 +409,21 @@ export function recalculateTripFare(
   return calculateFareBreakdown(
     initialBreakdown.vehicleType,
     actualDistanceKm,
-    undefined,
+    { [initialBreakdown.vehicleType]: {
+      baseFare: initialBreakdown.baseFare,
+      pricePerKm: initialBreakdown.pricePerKm,
+      durationRatePerMinute: initialBreakdown.pricePerMinute,
+      ...(initialBreakdown.baseIncludedKm !== undefined ? { baseIncludedKm: initialBreakdown.baseIncludedKm } : {}),
+      ...(initialBreakdown.platformFeeRate !== undefined ? { platformFeeRate: initialBreakdown.platformFeeRate } : {}),
+      ...(initialBreakdown.taxRate !== undefined ? { rideGstRate: initialBreakdown.taxRate } : {}),
+      ...(initialBreakdown.platformGstRate !== undefined ? { platformGstRate: initialBreakdown.platformGstRate } : {}),
+    } },
     initialBreakdown.surgeMultiplier,
     initialBreakdown.promoDiscount || 0,
     Boolean(initialBreakdown.isStudentDiscountApplied),
-    waitingDetails
+    waitingDetails,
+    undefined,
+    initialBreakdown.cancellationDues ?? 0,
+    initialBreakdown.timeMinutes
   );
 }

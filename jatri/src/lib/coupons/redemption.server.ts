@@ -1,3 +1,4 @@
+import { vendorSplitRequired } from "@/lib/vendorFareSettlement";
 import type { ClientSession, Types } from "mongoose";
 import Coupon from "@/models/coupon.model";
 import Booking from "@/models/booking.model";
@@ -33,7 +34,7 @@ export async function quoteFirstRideCoupon(input: Record<string, unknown>, userI
   if (!(await isFirstRideOfferEligible(userId))) {
     throw new CouponUnavailable("This offer is for new riders without an existing ride.");
   }
-  return getAppliedCoupon(terms, breakdown, process.env.VENDOR_FARE_V1_ENABLED === "true");
+  return getAppliedCoupon(terms, breakdown, vendorSplitRequired(process.env.VENDOR_FARE_V1_ENABLED, breakdown));
 }
 
 /**
@@ -71,7 +72,7 @@ export async function claimFirstRideCoupon(
   const check = getAppliedCoupon(terms, {
     ...breakdown, totalFare: coupon.originalTotal, discount: breakdown.discount - coupon.discountAmount,
     couponDiscount: undefined,
-  }, process.env.VENDOR_FARE_V1_ENABLED === "true");
+  }, vendorSplitRequired(process.env.VENDOR_FARE_V1_ENABLED, breakdown));
   if (check.discountAmount !== coupon.discountAmount || check.title !== coupon.title) {
     throw new CouponUnavailable("This offer changed. Apply it again to review the latest fare.");
   }

@@ -1,5 +1,8 @@
 "use client";
 
+import { DEFAULT_VEHICLE_RATES } from "@/lib/fareEngine";
+import { normalizeFareVehicle } from "@/lib/farePolicy";
+
 import { motion } from "framer-motion";
 import {
   Check,
@@ -940,15 +943,9 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
     }
   };
 
-  const standardRates: Record<string, { baseFare: number; pricePerKm: number; pricePerMinute: number; multiplier: number }> = {
-    bike:    { baseFare: 30,  pricePerKm: 8,   pricePerMinute: 1.5, multiplier: 1.0 },
-    auto:    { baseFare: 50,  pricePerKm: 12,  pricePerMinute: 2.0, multiplier: 1.2 },
-    car:     { baseFare: 80,  pricePerKm: 18,  pricePerMinute: 3.0, multiplier: 1.5 },
-    loading: { baseFare: 120, pricePerKm: 24,  pricePerMinute: 4.0, multiplier: 1.8 },
-    truck:   { baseFare: 180, pricePerKm: 30,  pricePerMinute: 5.0, multiplier: 2.2 },
-  };
+  const standardRates = DEFAULT_VEHICLE_RATES;
 
-  const vType = pricing?.type || "car";
+  const vType = normalizeFareVehicle(pricing?.type) || "car";
   const cfg = (rates && rates[vType.toLowerCase()]) || standardRates[vType.toLowerCase()] || standardRates.car;
 
   useEffect(() => {
@@ -1814,16 +1811,16 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
               )}
               <div className="space-y-1.5 flex-1 min-w-0">
                 <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
-                  <span className="font-medium">Base Fare:</span>
+                  <span className="font-medium">Base fare (first {cfg.baseIncludedKm} km):</span>
                   <span className="tabular-nums text-[var(--text-primary)] tabular-nums font-bold">₹{cfg.baseFare}</span>
                 </div>
                 <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
-                  <span className="font-medium">Distance Rate:</span>
+                  <span className="font-medium">Extra distance:</span>
                   <span className="tabular-nums text-[var(--text-primary)] tabular-nums font-bold">₹{cfg.pricePerKm}/km</span>
                 </div>
                 <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
-                  <span className="font-medium">Time Charge:</span>
-                  <span className="tabular-nums text-[var(--text-primary)] tabular-nums font-bold">₹{cfg.pricePerMinute}/min</span>
+                  <span className="font-medium">Estimated time:</span>
+                  <span className="tabular-nums text-[var(--text-primary)] tabular-nums font-bold">₹{cfg.durationRatePerMinute}/min</span>
                 </div>
                 <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
                   <span className="font-medium">Demand Multiplier:</span>

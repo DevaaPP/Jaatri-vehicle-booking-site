@@ -8,7 +8,7 @@ import Booking from "@/models/booking.model";
 import User from "@/models/user.model";
 import Vehicle from "@/models/vehicle.model";
 import { auth } from "@/auth";
-import { vendorFareForNewBooking, vendorRupees } from "@/lib/vendorFareSettlement";
+import { vendorFareForNewBooking, vendorRupees, vendorSplitRequired } from "@/lib/vendorFareSettlement";
 import { calculateCommissionSplit } from "@/lib/commission";
 import { sendPushToUser } from "@/lib/webPush";
 import { findEligibleCandidates } from "@/lib/driverMatchingEngine";
@@ -293,7 +293,7 @@ export async function POST(req: Request) {
     const referralDiscountAmount = breakdown.referralDiscount ?? 0;
     const calculatedFare = breakdown.totalFare;
     const userOutstanding = breakdown.cancellationDues ?? 0;
-    const vendorV1 = process.env.VENDOR_FARE_V1_ENABLED === "true";
+    const vendorV1 = vendorSplitRequired(process.env.VENDOR_FARE_V1_ENABLED, breakdown);
     const vendorFareSplit = quote.coupon && vendorV1
       ? couponVendorSplit(quote.coupon, breakdown)
       : vendorFareForNewBooking(process.env.VENDOR_FARE_V1_ENABLED, calculatedFare, breakdown);
