@@ -74,3 +74,28 @@ export function findPickupLocation(
     attempt(false);
   });
 }
+
+/** Restored route text or a valid explicit pin is always preferred to device GPS. */
+export function hasRestoredPickup(text: unknown, latitude: unknown, longitude: unknown): boolean {
+  const hasText = typeof text === "string" && Boolean(text.trim()) && text.trim().toLowerCase() !== "pickup location";
+  const hasPin = typeof latitude === "number" && Number.isFinite(latitude) && Math.abs(latitude) <= 90 &&
+    typeof longitude === "number" && Number.isFinite(longitude) && Math.abs(longitude) <= 180;
+  return hasText || hasPin;
+}
+
+/**
+ * Defer until restoration has finished. Cleanup cancels the initial timer if
+ * React remounts its effects or the booking page is left before it starts.
+ * Manual pickup intent wins even if it arrives before this timer.
+ */
+export function scheduleInitialPickup(
+  hasExistingPickup: boolean,
+  hasManualIntent: () => boolean,
+  start: () => void,
+): () => void {
+  if (hasExistingPickup || hasManualIntent()) return () => {};
+  const timer = setTimeout(() => {
+    if (!hasManualIntent()) start();
+  }, 0);
+  return () => clearTimeout(timer);
+}

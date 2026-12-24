@@ -25,7 +25,7 @@ import { useSelector } from "react-redux";
 import { useSession } from "next-auth/react";
 import { RootState } from "@/redux/store";
 import useGetMe from "@/shared/hooks/useGetMe";
-import { findPickupLocation } from "@/features/booking/pickupGeolocation";
+import { findPickupLocation, hasRestoredPickup, scheduleInitialPickup } from "@/features/booking/pickupGeolocation";
 import useSignInNavigation from "@/features/auth/useSignInNavigation";
 import { calculateFareBreakdown } from "@/lib/fareEngine";
 import { fareDistanceLimits, isFareDistanceEligible, pricingVehicleForChoice, type FareRateTable } from "@/lib/farePolicy";
@@ -370,10 +370,18 @@ export default function BookPage() {
   const [userCoords, setUserCoords] = useState<[number, number] | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
   const pickupLocationRequest = useRef<AbortController | null>(null);
+  const pickupIntent = useRef(false);
+  const pickupEditVersion = useRef(0);
+  const initialBookingQuery = useRef<string | null>(null);
+  const autoPickupAttempted = useRef(false);
   const [locationStatus, setLocationStatus] = useState("");
   useEffect(() => () => pickupLocationRequest.current?.abort(), []);
 
-  const stopPickupLocation = useCallback(() => {
+  const stopPickupLocation = useCallback((markIntent = true) => {
+    if (markIntent) {
+      pickupIntent.current = true;
+      pickupEditVersion.current += 1;
+    }
     pickupLocationRequest.current?.abort();
     pickupLocationRequest.current = null;
     setLocating(false);
@@ -914,9 +922,15 @@ export default function BookPage() {
     closeRouteEditor();
   };
 
-  const locateCurrentLocation = async () => {
+  const locateCurrentLocation = async (mode: "manual" | "auto" = "manual") => {
+    if (mode === "auto" && (pickupIntent.current || autoPickupAttempted.current)) return;
+    if (mode === "auto") autoPickupAttempted.current = true;
+    else {
+      pickupIntent.current = true;
+      pickupEditVersion.current += 1;
+    }
     if (pickupLocationRequest.current && !pickupLocationRequest.current.signal.aborted && locating) return;
-    stopPickupLocation();
+    stopPickupLocation(false);
     cancelAddressSearch("pickup");
     if (!navigator.geolocation) {
       setLocationError("Location isn’t supported here. Search for an address or pick on the map.");
@@ -926,7 +940,7 @@ export default function BookPage() {
     pickupLocationRequest.current = request;
     setLocating(true);
     setLocationStatus("Finding your location…");
-    setActiveSearchField(null);
+    if (mode === "manual") setActiveSearchField(null);
     const result = await findPickupLocation(navigator.geolocation, request.signal);
     if (request.signal.aborted || pickupLocationRequest.current !== request) return;
 
@@ -1057,10 +1071,14 @@ export default function BookPage() {
 
   /* ── INITIAL MOUNT: FRESH SESSION VS CHECKOUT EDIT VS HERO SEARCH ── */
   useEffect(() => {
+    let cancelAutoPickup = () => {};
+    let restored = true;
     try {
       if (typeof window === "undefined") return;
 
-      const urlParams = new URLSearchParams(window.location.search);
+      // Preserve explicit URL input if React replays mount effects after the query is removed.
+      initialBookingQuery.current ??= window.location.search;
+      const urlParams = new URLSearchParams(initialBookingQuery.current);
       const isFresh = urlParams.get("fresh") === "true";
 
       let draft: any = null;
@@ -1077,7 +1095,8 @@ export default function BookPage() {
 
       const urlPickup = urlParams.get("pickup");
       const urlDrop = urlParams.get("drop");
-      const p = urlPickup || (draft?.pickup !== "Pickup Location" ? draft?.pickup : null);
+      const candidatePickup = urlPickup || draft?.pickup;
+      const p = typeof candidatePickup === "string" && candidatePickup.trim().toLowerCase() !== "pickup location" ? candidatePickup.trim() : null;
       const d = urlDrop || (draft?.drop !== "Drop Location" ? draft?.drop : null);
       const draftVehicle = urlParams.get("vehicle") || draft?.vehicle;
       const rawVehicle = draftVehicle === "intercity" ? "car" : draftVehicle;
@@ -1094,6 +1113,8 @@ export default function BookPage() {
       const pLng = readCoordinate("pickupLng", urlPickup);
       const dLat = readCoordinate("dropLat", urlDrop);
       const dLng = readCoordinate("dropLng", urlDrop);
+      const savedPickup = hasRestoredPickup(p, pLat, pLng);
+      if (savedPickup) pickupIntent.current = true;
 
       const category = urlParams.get("category") || draft?.category;
       const logistics = category === "trucks" || urlParams.get("serviceMode") === "logistics" ||
@@ -1129,15 +1150,17 @@ export default function BookPage() {
       }
 
       // 1. Populate pickup if provided
-      if (p) {
-        setPickup(p);
+      if (savedPickup) {
+        const restoredLabel = p || "Pickup pinned on map";
+        setPickup(restoredLabel);
         if (typeof pLat === "number" && !isNaN(pLat) && typeof pLng === "number" && !isNaN(pLng)) {
           setPickupLat(pLat);
           setPickupLng(pLng);
-        } else {
+        } else if (p) {
           // Asynchronously resolve coordinates for pickup text
+          const pickupVersion = pickupEditVersion.current;
           geocodeAddressText(p).then((res) => {
-            if (res) {
+            if (res && restored && pickupEditVersion.current === pickupVersion) {
               setPickupLat(res.lat);
               setPickupLng(res.lng);
               setPickupDetails({
@@ -1172,15 +1195,22 @@ export default function BookPage() {
         }
       }
 
-      // Ask for device location only when the rider taps the pickup shortcut.
-      if (p && !d) setActiveSearchField("drop");
+      // Auto-fill only a genuinely empty pickup after URL/draft restoration.
+      // Browser permission remains in control; no continuous location watch.
+      cancelAutoPickup = scheduleInitialPickup(savedPickup, () => pickupIntent.current, () => {
+        void locateCurrentLocation("auto");
+      });
+      if (savedPickup && !d) setActiveSearchField("drop");
 
       if (typeof window !== "undefined" && window.location.search) {
         window.history.replaceState({}, "", "/book");
       }
     } catch (e) {
       console.warn("Failed to restore booking draft from storage:", e);
+      // A storage error should not prevent manual booking. Avoid guessing
+      // whether an unavailable draft contained a different pickup.
     }
+    return () => { restored = false; cancelAutoPickup(); };
   }, []);
 
   /* ── FETCH NEARBY VEHICLES ── */
@@ -1465,7 +1495,11 @@ export default function BookPage() {
           <input
             aria-label="Pickup location"
             value={pickup}
-            onFocus={() => setActiveSearchField("pickup")}
+            onFocus={() => {
+              // Opening the pickup search is a manual choice, including while GPS is pending.
+              if (!pickup || pickupLocationRequest.current) stopPickupLocation();
+              setActiveSearchField("pickup");
+            }}
             onChange={(e) => {
               stopPickupLocation();
               setPickupDetails(null);
@@ -1513,7 +1547,7 @@ export default function BookPage() {
         <div className="flex flex-wrap items-center gap-x-1">
           <button
             type="button"
-            onClick={locateCurrentLocation}
+            onClick={() => void locateCurrentLocation("manual")}
             aria-disabled={locating || undefined}
             className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
           >
