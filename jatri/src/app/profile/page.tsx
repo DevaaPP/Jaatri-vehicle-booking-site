@@ -5,7 +5,6 @@ import { GlidingSwitch } from "@/shared/components/GlidingSelection";
 
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { useDispatch, useSelector } from "react-redux";
 import { RootState, AppDispatch } from "@/redux/store";
 import { setUserData } from "@/redux/userSlice";
@@ -29,10 +28,7 @@ import {
   Sparkles,
   Clock,
   ChevronRight,
-  CheckCircle2,
-  LogOut,
 } from "lucide-react";
-import AccessibleDialog from "@/shared/components/AccessibleDialog";
 import useGetMe from "@/shared/hooks/useGetMe";
 import Nav from "@/shared/components/Nav";
 import Footer from "@/shared/components/Footer";
@@ -41,12 +37,11 @@ import Link from "next/link";
 import { normalizeIndianMobile } from "@/lib/phoneVerificationPrompt";
 import { useSession } from "next-auth/react";
 import useSignInNavigation from "@/features/auth/useSignInNavigation";
-import { useSignOut } from "@/shared/hooks/useSignOut";
-import { Gift, Phone, Settings, Wallet, LifeBuoy } from "lucide-react";
+import { Gift, Phone } from "lucide-react";
+import RiderPageHead from "@/features/rider/components/RiderPageHead";
 import { studentStatusLabel } from "@/lib/studentProfileStatus";
 
 export default function ProfilePage() {
-  const router = useRouter();
   const dispatch = useDispatch<AppDispatch>();
   const { userData } = useSelector((state: RootState) => state.user);
   const { data: session, status: sessionStatus } = useSession();
@@ -103,39 +98,6 @@ export default function ProfilePage() {
   const [familyMsg, setFamilyMsg] = useState<string | null>(null);
   const [familyError, setFamilyError] = useState("");
   const [updatingBilling, setUpdatingBilling] = useState(false);
-
-  /* ── SIGN OUT STATE ── */
-  const { isSigningOut, signOutError, handleSignOut } = useSignOut();
-
-  /* ── DPDP ACCOUNT ERASURE STATE ── */
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [deletingAccount, setDeletingAccount] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [deleteSuccess, setDeleteSuccess] = useState(false);
-
-  const handleDeleteAccount = async () => {
-    try {
-      setDeletingAccount(true);
-      setDeleteError(null);
-      const res = await axios.post("/api/user/delete-account");
-      if (res.data.success) {
-        setDeleteSuccess(true);
-        setTimeout(() => {
-          window.location.href = "/";
-        }, 3000);
-      } else {
-        setDeleteError(res.data.error || "Failed to process erasure request");
-      }
-    } catch (err: any) {
-      setDeleteError(
-        err.response?.data?.error ||
-          err.message ||
-          "Failed to process account deletion"
-      );
-    } finally {
-      setDeletingAccount(false);
-    }
-  };
 
   useEffect(() => {
     if (sessionStatus !== "authenticated") return;
@@ -290,10 +252,7 @@ export default function ProfilePage() {
     <div className="w-full min-h-screen bg-[var(--background)] text-[var(--text-primary)] flex flex-col font-sans">
       <Nav />
       <main tabIndex={-1} className="relative z-10 mx-auto w-full min-w-0 max-w-[56rem] flex-1 px-4 pb-20 pt-24 sm:px-7 sm:pt-28">
-        <header className="mb-5">
-          <h1 className="text-[clamp(1.75rem,5vw,2.5rem)] font-bold leading-tight tracking-tight">Your profile</h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">Manage your personal information and account preferences.</p>
-        </header>
+        <RiderPageHead accountContext title="Profile" description="Manage your identity, contact details, verification and family." />
 
         {sessionStatus === "unauthenticated" ? (
           <section className="space-y-3 rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-5">
@@ -347,17 +306,6 @@ export default function ProfilePage() {
                   <dd className="text-sm text-[var(--text-secondary)]">{userData?.createdAt ? new Date(userData.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—"}</dd>
                 </div>
               </dl>
-            </section>
-
-            <section className="mt-5 rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-4 sm:p-6">
-              <h2 className="mb-2 text-lg font-bold">Manage account</h2>
-              <div className="divide-y divide-[var(--border-default)]">
-                {[{ href: "/bookings", label: "Trips", Icon: Calendar }, { href: "/wallet", label: "Wallet", Icon: Wallet }, { href: "/settings", label: "Settings", Icon: Settings }, { href: "/help/requests", label: "Help centre", Icon: LifeBuoy }].map(({ href, label, Icon }) => (
-                  <Link key={href} href={href} className="flex min-h-12 items-center gap-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]">
-                    <Icon size={20} aria-hidden="true" className="shrink-0 text-[var(--text-secondary)]" /><span className="flex-1 min-w-0 font-semibold">{label}</span><ChevronRight size={20} aria-hidden="true" className="shrink-0" />
-                  </Link>
-                ))}
-              </div>
             </section>
 
         <section aria-labelledby="profile-benefits-heading" className="mt-6 sm:mt-8 rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-4 sm:p-6">
@@ -639,185 +587,7 @@ export default function ProfilePage() {
           </div>
         </motion.div>
 
-        {/* 🔒 DPDP ACT, 2023 - PRIVACY & DATA ERASURE */}
-        <motion.div
-          initial={{ opacity: 0, y: 15 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.15 }}
-          className="mt-6 sm:mt-8 bg-[var(--surface-raised)] rounded-[14px] border border-[var(--border-default)] overflow-hidden"
-        >
-          <div className="p-4 sm:p-8 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#b3c8ca]/60 dark:border-[#4e697f]">
-              <div className="flex items-start gap-3 min-w-0">
-                <div className="w-12 h-12 rounded-[10px] bg-[var(--surface-raised)] border border-[var(--border-default)] text-[var(--text-primary)] flex items-center justify-center font-bold shrink-0">
-                  <ShieldCheck size={22} />
-                </div>
-                <div>
-                  <h3 className="text-base sm:text-lg font-bold text-[var(--text-primary)] leading-tight">
-                    Data Privacy & Account Erasure
-                  </h3>
-                  <p className="text-xs text-[var(--text-secondary)] font-medium mt-0.5">
-                    Exercise your statutory rights under Section 12 of the Digital Personal Data Protection Act, 2023
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setDeleteError(null);
-                  setDeleteSuccess(false);
-                  setShowDeleteModal(true);
-                }}
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 text-xs font-bold text-[#a03226] dark:text-[#ff9d89] bg-[#faebe8] dark:bg-[#341814] hover:bg-[#faebe8]/80 dark:hover:bg-[#341814]/80 border border-[#E34222]/30 dark:border-[#E06A50]/40 px-4 py-2.5 rounded-[8px] transition w-full sm:w-auto cursor-pointer"
-              >
-                <Trash2 size={14} /> Request Account Deletion
-              </button>
-            </div>
-
-            <div className="grid sm:grid-cols-2 gap-3 text-xs text-[var(--text-secondary)]">
-              <div className="p-3 bg-white/70 dark:bg-[#263d54]/70 rounded-[8px] border border-[var(--border-default)]">
-                <span className="font-bold text-[var(--text-primary)] block mb-0.5">Instant Identity Scrubbing:</span>
-                Your name, phone number, login credentials, and saved addresses are immediately anonymized.
-              </div>
-              <div className="p-3 bg-white/70 dark:bg-[#263d54]/70 rounded-[8px] border border-[var(--border-default)]">
-                <span className="font-bold text-[var(--text-primary)] block mb-0.5">Statutory Retention:</span>
-                Past trip logs and tax receipts are archived in anonymized form for statutory audit periods under Motor Vehicle Guidelines.
-              </div>
-            </div>
-          </div>
-
-          {/* 🚪 SIGN OUT ACTION CARD */}
-          <div className="bg-[var(--surface-raised)] rounded-[12px] border border-[var(--border-default)] p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-[#faebe8] dark:bg-[#341814] text-[#a03226] dark:text-[#ff9d89] flex items-center justify-center shrink-0">
-                <LogOut size={18} />
-              </div>
-              <div>
-                <h3 className="text-sm sm:text-base font-bold text-[var(--text-primary)]">
-                  Sign Out of Jaatri
-                </h3>
-                <p className="text-xs text-[var(--text-secondary)]">
-                  Securely sign out of your account on this device.
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleSignOut}
-              disabled={isSigningOut}
-              className="w-full sm:w-auto min-h-11 px-5 py-2.5 rounded-[8px] bg-red-600 hover:bg-red-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50 shadow-xs"
-            >
-              {isSigningOut ? (
-                <>
-                  <Loader2 size={15} className="motion-safe:animate-spin" />
-                  <span>Signing out...</span>
-                </>
-              ) : (
-                <>
-                  <LogOut size={15} />
-                  <span>Sign Out</span>
-                </>
-              )}
-            </button>
-            {signOutError && <p role="alert" className="mt-2 text-sm text-[var(--text-secondary)]">{signOutError}</p>}
-          </div>
-        </motion.div>
         </>
-        )}
-
-        {/* 🗑️ ACCOUNT DELETION CONFIRMATION MODAL */}
-        {showDeleteModal && (
-          <AccessibleDialog labelledBy="profile-delete-title" onClose={() => setShowDeleteModal(false)}
-            className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto rounded-[16px] border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-5 text-[var(--text-primary)] shadow-2xl backdrop:bg-black/70 sm:p-7">
-                <div className="flex items-center justify-between pb-4 border-b border-[#b3c8ca]/60 dark:border-[#4e697f] mb-4">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-[8px] bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 flex items-center justify-center">
-                      <Trash2 size={20} />
-                    </div>
-                    <div>
-                      <h2 id="profile-delete-title" data-dialog-heading tabIndex={-1} className="text-base font-bold text-[var(--text-primary)] leading-tight">
-                        Confirm Account Erasure
-                      </h2>
-                      <p className="text-[11px] text-[var(--text-secondary)] font-semibold">
-                        Permanent Action under DPDP Act, 2023
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label="Close delete account dialog"
-                    onClick={() => setShowDeleteModal(false)}
-                    className="min-w-[44px] min-h-[44px] rounded-[6px] bg-[var(--surface-raised)] text-[var(--text-primary)] border border-[var(--border-default)] hover:bg-[#e8f2ef] dark:hover:bg-[#2a425a] flex items-center justify-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#213650]"
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-
-                {deleteError && (
-                  <div className="mb-4 p-3 rounded-[8px] bg-[#faebe8] dark:bg-[#341814] border border-[#E34222]/30 dark:border-[#E06A50]/40 text-[#a03226] dark:text-[#ff9d89] text-xs flex items-start gap-2">
-                    <AlertCircle size={15} className="shrink-0 text-[#a03226] dark:text-[#ff9d89] mt-0.5" />
-                    <span role="alert">{deleteError}</span>
-                  </div>
-                )}
-
-                {deleteSuccess ? (
-                  <div role="status" className="text-center py-4 space-y-3">
-                    <div className="w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
-                      <CheckCircle2 size={28} />
-                    </div>
-                    <h4 className="text-sm font-bold text-[var(--text-primary)]">Account Erased Successfully</h4>
-                    <p className="text-xs text-[var(--text-secondary)]">
-                      Your personal identifiers have been scrubbed. Redirecting you to home...
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                      Are you sure you want to delete your account? This action cannot be reversed.
-                    </p>
-                    <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded-[8px] text-xs text-amber-900 dark:text-amber-200 space-y-1">
-                      <p className="font-bold flex items-center gap-1.5">
-                        <AlertCircle size={14} className="text-amber-700 dark:text-amber-400" /> Accounting Prerequisites:
-                      </p>
-                      <ul className="list-disc list-inside text-[11px] text-amber-800 dark:text-amber-300 space-y-0.5 pl-1">
-                        <li>No active or scheduled rides ongoing</li>
-                        <li>No pending cancellation or platform dues</li>
-                        <li>Zero wallet balance (withdraw balance first)</li>
-                      </ul>
-                    </div>
-
-                    <div className="flex items-center gap-2 pt-2">
-                      <button
-                        type="button"
-                        onClick={() => setShowDeleteModal(false)}
-                        className="px-4 py-3 rounded-[8px] border border-[var(--border-default)] text-[var(--text-primary)] text-xs font-bold bg-[var(--surface-raised)] hover:bg-[#f3f8f6] dark:hover:bg-[#2a425a] transition cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        disabled={deletingAccount}
-                        onClick={handleDeleteAccount}
-                        className="flex-1 bg-rose-800 hover:bg-rose-900 disabled:opacity-50 text-white font-bold text-xs py-3 rounded-[8px] flex items-center justify-center gap-2 transition cursor-pointer"
-                      >
-                        {deletingAccount ? (
-                          <>
-                            <Loader2 size={15} className="motion-safe:animate-spin" />
-                            Erasing Identifiers...
-                          </>
-                        ) : (
-                          <>
-                            <Trash2 size={15} />
-                            Permanently Erase My Data
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                )}
-          </AccessibleDialog>
         )}
 
       </main>

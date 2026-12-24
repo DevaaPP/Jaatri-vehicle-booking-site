@@ -7,15 +7,15 @@ import { LocalizedText } from "@/context/LanguageContext";
 import { useSelector } from "react-redux";
 import type { RootState } from "@/redux/store";
 import { useSession } from "next-auth/react";
+import { isAccountDestination, showsMobileBottomNav } from "@/lib/accountNavigation";
 
-const hiddenRoutes = [/^\/sign-in$/, /^\/support(?:\/|$)/, /^\/book$/, /^\/checkout$/, /^\/ride\//, /^\/track\//, /^\/video-kyc\//, /^\/admin/, /^\/partner\/active-ride/, /^\/partner\/onboard/];
 type Tab = { href: string; label: string; key: string; Icon: LucideIcon; active?: string[] };
 const riderTabs: Tab[] = [
   { href: "/", label: "Home", key: "home", Icon: House },
   { href: "/explore", label: "Explore", key: "explore", Icon: Compass, active: ["/explore", "/fleet", "/search"] },
   { href: "/book?fresh=true", label: "Book", key: "book", Icon: Car },
   { href: "/bookings", label: "Bookings", key: "bookings", Icon: CalendarDays },
-  { href: "/profile", label: "Account", key: "account", Icon: UserRound, active: ["/profile", "/profile/student-verification", "/settings", "/wallet", "/referral"] },
+  { href: "/account", label: "Account", key: "account", Icon: UserRound },
 ];
 const partnerTabs: Tab[] = [
   { href: "/partners/dashboard", label: "Dashboard", key: "dashboard", Icon: House, active: ["/partners/dashboard", "/partner/dashboard", "/partner"] },
@@ -29,7 +29,7 @@ export default function MobileBottomNav() {
   const pathname = usePathname();
   const user = useSelector((state: RootState) => state.user.userData);
   const { data: session } = useSession();
-  if (!pathname || hiddenRoutes.some((pattern) => pattern.test(pathname))) return null;
+  if (!pathname || !showsMobileBottomNav(pathname)) return null;
 
   const partner = (user || session?.user)?.role === "vendor" || /^\/partners?(?:\/|$)/.test(pathname);
   return <>
@@ -40,10 +40,10 @@ export default function MobileBottomNav() {
     >
       <div className="mx-auto grid min-h-15 max-w-lg grid-cols-5 items-stretch gap-1">
         {(partner ? partnerTabs : riderTabs).map(({ href, label, key, Icon, active }) => {
-          const current = (active || [href]).includes(pathname);
+          const current = key === "account" ? isAccountDestination(pathname) : (active || [href]).includes(pathname);
           const mainAction = key === "book" || key === "activeRide";
           const homeBook = key === "book" && pathname === "/";
-          return <Link href={href} key={href} aria-current={current ? "page" : undefined}
+          return <Link href={href} key={href} aria-current={current ? pathname === href ? "page" : "location" : undefined}
             className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-md px-0.5 text-center text-[10px] leading-tight ${current ? "font-bold text-[var(--text-primary)]" : "font-semibold text-[var(--text-muted)]"}`}
           >
             <span className={`flex items-center justify-center ${homeBook ? "h-9 w-9 rounded-full bg-[var(--action-bg)] text-[var(--action-fg)]" : "h-7 w-10 rounded-md"} ${!homeBook && mainAction ? "bg-[var(--action-bg)] text-[var(--action-fg)]" : current ? "bg-[var(--surface-subtle)]" : ""}`}>
