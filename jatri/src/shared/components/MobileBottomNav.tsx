@@ -50,7 +50,7 @@ export default function MobileBottomNav() {
           const mainAction = key === "activeRide";
           const homeBook = key === "book" && pathname === "/";
           return <Link href={href} key={href} aria-current={current ? pathname === href ? "page" : "location" : undefined}
-            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-full px-0.5 text-center text-[11px] leading-tight focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)] ${current ? "font-bold text-[var(--text-primary)]" : "font-semibold text-[var(--text-muted)]"}`}
+            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-full px-0.5 text-center text-[11px] leading-tight focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)] text-[var(--text-primary)] ${current ? "font-bold" : "font-semibold"}`}
           >
             <span className={`flex items-center justify-center ${homeBook ? "h-9 w-9 rounded-full bg-[var(--action-bg)] text-[var(--action-fg)]" : "h-7 w-10 rounded-full"} ${!homeBook && mainAction ? "bg-[var(--action-bg)] text-[var(--action-fg)]" : current ? "bg-[var(--surface-subtle)] text-[var(--text-primary)]" : ""}`}>
               <Icon size={19} strokeWidth={current ? 2.35 : 1.8} aria-hidden />

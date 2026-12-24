@@ -32,6 +32,8 @@ describe("mobile app navigation", () => {
     expect(html).toContain("rounded-full");
     expect(html).toContain("h-[var(--mobile-tab-bar-clearance)]");
     expect(link(html, "/explore")).toContain("focus-visible:outline-2");
+    expect(link(html, "/explore")).toContain("text-[var(--text-primary)]");
+    expect(link(html, "/explore")).not.toContain("text-[var(--text-muted)]");
     expect(link(html, "/book?fresh=true")).toContain("action-bg");
     expect(link(render("/fleet"), "/explore")).toContain('aria-current="location"');
   });
