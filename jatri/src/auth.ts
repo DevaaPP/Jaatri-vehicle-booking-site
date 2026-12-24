@@ -4,8 +4,8 @@ import connectDb from "./lib/db"
 import User from "./models/user.model"
 import bcrypt from "bcryptjs"
 import Google from "next-auth/providers/google"
-import { rateLimiter } from "./lib/rateLimit"
-import { verifyOtpCode } from "./lib/cryptoOtp"
+import { rateLimiter, getClientIp } from "./lib/rateLimit"
+import { completePhoneOtp } from "./lib/phoneOtpChallenge"
 import { DUMMY_BCRYPT_HASH } from "./lib/passwordReset"
  
 
@@ -48,92 +48,22 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         phone: { label: "phone", type: "text" },
         otp: { label: "otp", type: "text" },
         isPhoneLogin: { label: "isPhoneLogin", type: "text" },
+        phoneChallengeId: { label: "phoneChallengeId", type: "text" },
       },
       async authorize(credentials, request) {
         await connectDb();
 
-        // 📱 1. PHONE + WHATSAPP OTP LOGIN
+        // Phone sign-in uses the same one-time challenge as the SMS gateway.
+        // No legacy User.otp or provider-only success can create a session.
         if (credentials?.isPhoneLogin === "true") {
-          const rawPhone = credentials.phone as string;
-          const otp = credentials.otp as string;
-
-          if (!rawPhone || !otp) {
-            throw new Error("Phone number and OTP are required");
-          }
-
-          const cleaned = rawPhone.replace(/\D/g, "");
-          const tenDigits = cleaned.length >= 10 ? cleaned.slice(-10) : cleaned;
-
-          const user = await User.findOne({ mobileNumber: tenDigits });
-          if (user?.role === "support") {
-            throw new Error("Support staff must sign in using their dedicated verified email account.");
-          }
-
-          if (!user) {
-            throw new Error("No account found with this mobile number");
-          }
-
-          // Check DB-level lockout
-          if (user.otpLockedUntil && new Date() < user.otpLockedUntil) {
-            const minutesLeft = Math.ceil((user.otpLockedUntil.getTime() - Date.now()) / (60 * 1000));
-            throw new Error(`Account locked due to multiple failed OTP attempts. Please wait ${minutesLeft} minute(s).`);
-          }
-
-          // Rate Limiting & Brute-Force Lockout (synced with route-level limiter)
-          const phoneLimitKey = `phone:${tenDigits}:verify-otp`;
-          const phoneCheck = rateLimiter.check(phoneLimitKey, 5, 5 * 60 * 1000);
-
-          if (!phoneCheck.allowed) {
-            rateLimiter.lockout(phoneLimitKey, 15 * 60 * 1000);
-            await User.findByIdAndUpdate(user._id, {
-              otpLockedUntil: new Date(Date.now() + 15 * 60 * 1000),
-            });
-            throw new Error("Too many failed attempts. Account temporarily locked for 15 minutes for your security.");
-          }
-
-          const isValidOtp = await verifyOtpCode(otp, user.otp);
-
-          if (!isValidOtp) {
-            const failedAttempts = (user.otpFailedAttempts || 0) + 1;
-            const willLock = failedAttempts >= 5;
-            await User.findByIdAndUpdate(user._id, {
-              $inc: { otpFailedAttempts: 1 },
-              ...(willLock ? { otpLockedUntil: new Date(Date.now() + 15 * 60 * 1000) } : {}),
-            });
-
-            if (willLock) {
-              rateLimiter.lockout(phoneLimitKey, 15 * 60 * 1000);
-              throw new Error("Too many failed attempts. Account locked for 15 minutes. Please request a new OTP later.");
-            }
-
-            const remaining = Math.max(0, 5 - failedAttempts);
-            throw new Error(
-              remaining > 0
-                ? `Invalid OTP code. ${remaining} attempt(s) remaining.`
-                : "Invalid OTP code. Too many failed attempts. Please request a new OTP."
-            );
-          }
-
-          if (user.otpExpiresAt && new Date() > user.otpExpiresAt) {
-            throw new Error("OTP has expired. Please request a new one.");
-          }
-
-          // Reset rate limiter & DB lockout on successful verification
-          rateLimiter.reset(phoneLimitKey);
-
-          user.isMobileVerified = true;
-          user.otp = undefined;
-          user.otpExpiresAt = undefined;
-          user.otpFailedAttempts = 0;
-          user.otpLockedUntil = null;
-          await user.save();
-
+          const user = await completePhoneOtp({
+            mobile: credentials.phone, otp: credentials.otp,
+            challengeId: credentials.phoneChallengeId, purpose: "login",
+            ip: request?.headers?.get("x-vercel-forwarded-for") || (request ? getClientIp(request) : "unknown"),
+          });
           return {
-            id: user._id.toString(),
-            email: user.email || `${tenDigits}@ridenow.in`,
-            name: user.name || `User ${tenDigits.slice(-4)}`,
-            role: user.role || "user",
-            sessionVersion: user.sessionVersion ?? 0,
+            id: user.id, name: user.name, email: user.email,
+            role: user.role, sessionVersion: user.sessionVersion,
           };
         }
 

@@ -12,6 +12,7 @@ export interface IVendorBank {
   accountNumber: string;
   ifsc: string;
   upi?: string;
+  mobileNumber?: string;
 
   status: BankStatus;
 
@@ -46,6 +47,7 @@ const VendorBankSchema = new Schema<IVendorBank>(
     },
 
     upi: String,
+    mobileNumber: String,
 
     status: {
       type: String,

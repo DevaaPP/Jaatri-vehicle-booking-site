@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { authDestination, safeAuthReturn } from "@/lib/authNavigation";
 import AuthScreen from "@/features/auth/components/AuthScreen";
+import { phoneOtpCapabilities } from "@/lib/fast2smsSmartOtp";
 
 export const metadata: Metadata = {
   title: "Sign in | Jaatri",
@@ -14,5 +15,5 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const returnTo = safeAuthReturn(typeof params.returnTo === "string" ? params.returnTo : typeof params.callbackUrl === "string" ? params.callbackUrl : null);
   const session = await auth();
   if (session?.user) redirect(authDestination(session.user.role, returnTo));
-  return <AuthScreen returnTo={returnTo} authError={typeof params.error === "string" ? params.error : undefined} />;
+  return <AuthScreen phoneChannels={phoneOtpCapabilities()} returnTo={returnTo} authError={typeof params.error === "string" ? params.error : undefined} />;
 }

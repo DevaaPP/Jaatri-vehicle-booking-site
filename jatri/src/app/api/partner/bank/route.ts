@@ -71,7 +71,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    await connectDb();
+    if (!(await connectDb())) return NextResponse.json({ success: false, message: "Bank details are temporarily unavailable." }, { status: 503 });
 
     // 🔁 UPSERT bank details with normalized values
     await PartnerBank.findOneAndUpdate(
@@ -81,20 +81,17 @@ export async function POST(req: NextRequest) {
         accountNumber: accountCheck.normalized,
         ifsc: ifscCheck.normalized,
         upi: upiCheck.normalized || undefined,
+        mobileNumber: mobileCheck.normalized || undefined,
         status: "details_added",
       },
       { upsert: true, new: true }
     );
 
-    // 🔥 UPDATE USER STEP AND MOBILE NUMBER
+    // Bank contact details must not alter the verified account phone.
     const updateData: any = {
       vendorOnboardingStep: 3,
       vendorStatus: "pending",
     };
-
-    if (mobileCheck.normalized) {
-      updateData.mobileNumber = mobileCheck.normalized;
-    }
 
     await User.findByIdAndUpdate(session.user.id, updateData);
 

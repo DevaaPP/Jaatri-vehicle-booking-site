@@ -46,6 +46,7 @@ jobs:
           COUPON_FIXTURE_MONGO: mongodb://127.0.0.1:27017/coupon_fixture?replicaSet=jafare
           VENDOR_FARE_FIXTURE_MONGO: mongodb://127.0.0.1:27017/vendor_fare_fixture?replicaSet=jafare
           SUPPORT_FIXTURE_MONGO: mongodb://127.0.0.1:27017/support_fixture?replicaSet=jafare
+          PHONE_OTP_FIXTURE_MONGO: mongodb://127.0.0.1:27017/phone_otp_fixture?replicaSet=jafare
         run: |
           cd jatri
           npm run test

@@ -114,6 +114,7 @@ socketId:string | null
   // Incremented atomically when passwords are reset. Legacy sessions are version 0.
   sessionVersion?: number;
   isMobileVerified: boolean;
+  verifiedPhoneKey?: string;
   firstRideCouponBooking?: Types.ObjectId;
   otp?: string;
   otpExpiresAt?: Date;
@@ -209,6 +210,9 @@ const UserSchema = new Schema<IUser>(
       index: true,
       sparse: true,
     },
+
+    // New verified numbers are unique without forcing a migration of legacy duplicates.
+    verifiedPhoneKey: { type: String, unique: true, sparse: true, select: false },
 
     isMobileVerified: {
       type: Boolean,

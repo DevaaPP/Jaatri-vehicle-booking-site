@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
     }
 
     const userId = session.user.id;
-    const user = await User.findById(userId).select("+emailRegistration");
+    const user = await User.findById(userId).select("+emailRegistration +verifiedPhoneKey");
 
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
@@ -149,6 +149,8 @@ export async function POST(req: NextRequest) {
     user.name = "RideNow User (Account Deleted)";
     user.email = `deleted_${user._id.toString()}@anonymized.ridenow.in`;
     user.mobileNumber = undefined as any;
+    user.verifiedPhoneKey = undefined;
+    user.sessionVersion = (user.sessionVersion ?? 0) + 1;
     user.password = undefined as any;
     user.isEmailVerified = false;
     user.emailRegistration = undefined;

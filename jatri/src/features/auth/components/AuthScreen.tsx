@@ -32,6 +32,7 @@ import PasswordResetForm from "./PasswordResetForm";
 type Props = {
   returnTo: string;
   authError?: string;
+  phoneChannels: { sms: boolean; whatsapp: boolean };
 };
 
 type AuthStep =
@@ -50,15 +51,17 @@ function WhatsAppIcon({ className = "w-5 h-5" }: { className?: string }) {
   );
 }
 
-export default function AuthScreen({ returnTo, authError }: Props) {
+export default function AuthScreen({ returnTo, authError, phoneChannels }: Props) {
   const { t } = useTranslation();
   const [step, setStep] = useState<AuthStep>("phone");
 
   // Phone auth state
   const [mobileNumber, setMobileNumber] = useState("");
   const [phoneOtp, setPhoneOtp] = useState(["", "", "", "", "", ""]);
-  const [selectedChannel, setSelectedChannel] = useState<"whatsapp" | "sms">("whatsapp");
-  const [sentChannel, setSentChannel] = useState<"whatsapp" | "sms">("whatsapp");
+  const [phoneChallengeId, setPhoneChallengeId] = useState("");
+  const phoneRequestInFlight = useRef(false);
+  const [selectedChannel, setSelectedChannel] = useState<"whatsapp" | "sms">("sms");
+  const [sentChannel, setSentChannel] = useState<"whatsapp" | "sms">("sms");
   const [sendingPhoneOtp, setSendingPhoneOtp] = useState(false);
   const [verifyingPhoneOtp, setVerifyingPhoneOtp] = useState(false);
   const [resendCountdown, setResendCountdown] = useState(0);
@@ -188,8 +191,10 @@ export default function AuthScreen({ returnTo, authError }: Props) {
   };
 
   /* 📲 1. SEND WHATSAPP OR SMS OTP */
-  const handleSendPhoneOtp = async (e?: React.FormEvent, channelChoice: "whatsapp" | "sms" = "whatsapp") => {
+  const handleSendPhoneOtp = async (e?: React.FormEvent, channelChoice: "whatsapp" | "sms" = phoneChannels.sms ? "sms" : "whatsapp") => {
     if (e) e.preventDefault();
+    if (phoneRequestInFlight.current || sendingPhoneOtp) return;
+    if (!phoneChannels[channelChoice]) { setErrorMessage("This phone verification method is unavailable. Use another sign-in method."); return; }
 
     const cleaned = mobileNumber.replace(/\D/g, "");
     const tenDigits = cleaned.length >= 10 ? cleaned.slice(-10) : cleaned;
@@ -200,6 +205,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
     }
 
     try {
+      phoneRequestInFlight.current = true;
       setSendingPhoneOtp(true);
       setErrorMessage(null);
       setSelectedChannel(channelChoice);
@@ -207,20 +213,24 @@ export default function AuthScreen({ returnTo, authError }: Props) {
       const res = await axios.post("/api/auth/phone/send-otp", {
         mobileNumber: tenDigits,
         channel: channelChoice,
+        purpose: "login",
+        challengeId: phoneChallengeId || undefined,
       });
 
       if (res.data.success) {
         setSentChannel(res.data.channel === "sms" || res.data.channel === "whatsapp" ? res.data.channel : channelChoice);
-        setDevOtpHint(res.data.devOtp || null);
+        if (typeof res.data.challengeId !== "string") throw new Error("Verification request was not confirmed");
+        setPhoneChallengeId(res.data.challengeId);
+        setPhoneOtp(["", "", "", "", "", ""]);
         setStep("phone_otp");
-        setResendCountdown(30);
+        setResendCountdown(res.data.resendAfter || 60);
       } else {
         setErrorMessage(res.data.error || `Failed to send ${channelChoice === "sms" ? "SMS" : "WhatsApp"} OTP`);
       }
     } catch (err: any) {
-      console.error("Failed to send OTP:", err);
       setErrorMessage(err.response?.data?.error || "Could not send verification code");
     } finally {
+      phoneRequestInFlight.current = false;
       setSendingPhoneOtp(false);
     }
   };
@@ -246,6 +256,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
         phone: tenDigits,
         otp: code,
         isPhoneLogin: "true",
+        phoneChallengeId,
         redirect: false,
       });
 
@@ -261,7 +272,6 @@ export default function AuthScreen({ returnTo, authError }: Props) {
       const meRes = await axios.get("/api/me");
       completeSignIn(meRes.data, false);
     } catch (err: any) {
-      console.error("Phone OTP verification error:", err);
       setErrorMessage(err?.message || "Verification failed");
     } finally {
       setVerifyingPhoneOtp(false);
@@ -398,7 +408,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
             {step === "password_reset" ? "Reset your password" : step === "email_signup" ? "Create your account" : step === "email_otp" || step === "phone_otp" ? "Verify your account" : t("nav.signIn", "Sign in")}
           </h1>
         </header>
-      <p className="sr-only" role="status">{step === "phone_otp" ? `Verification code sent via ${sentChannel === "sms" ? "SMS" : "WhatsApp"}.` : ""}</p>
+      <p className="sr-only" role="status">{step === "phone_otp" ? `Verification code requested via ${sentChannel === "sms" ? "SMS" : "WhatsApp"}.` : ""}</p>
       {/* ERROR NOTIFICATION */}
       {errorMessage && (
         <div role="alert" className={`${styles.notice} ${styles.error}`}>
@@ -417,7 +427,7 @@ export default function AuthScreen({ returnTo, authError }: Props) {
             <div>
               <h2 className={styles.sectionTitle}>{t("auth.orPhone", "Continue with your phone")}</h2>
               <p className={styles.muted}>
-                {t("auth.sendOtpDesc", "Choose WhatsApp or SMS to get your 6-digit verification code.")}
+                {phoneChannels.sms ? "Get a six-digit SMS code." : phoneChannels.whatsapp ? "Get a six-digit WhatsApp code." : "Phone sign-in is temporarily unavailable. Continue with Google or email."}
               </p>
             </div>
 
@@ -446,45 +456,15 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                 </div>
               </div>
 
-              {/* OTP Channel Buttons: WhatsApp & SMS */}
               <div className={styles.channelButtons}>
-                <button
-                  type="button"
-                  onClick={(e) => handleSendPhoneOtp(e, "whatsapp")}
-                  disabled={sendingPhoneOtp || mobileNumber.replace(/\D/g, "").length !== 10}
-                  className={styles.primary}
-                >
-                  {sendingPhoneOtp && selectedChannel === "whatsapp" ? (
-                    <>
-                      <Loader2 size={15} className="motion-safe:animate-spin" />
-                      <span>Sending…</span>
-                    </>
-                  ) : (
-                    <>
-                      <WhatsAppIcon className="w-4 h-4" />
-                      <span>WhatsApp</span>
-                    </>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={(e) => handleSendPhoneOtp(e, "sms")}
-                  disabled={sendingPhoneOtp || mobileNumber.replace(/\D/g, "").length !== 10}
-                  className={styles.secondary}
-                >
-                  {sendingPhoneOtp && selectedChannel === "sms" ? (
-                    <>
-                      <Loader2 size={15} className="motion-safe:animate-spin" />
-                      <span>Sending…</span>
-                    </>
-                  ) : (
-                    <>
-                      <Phone size={15} />
-                      <span>SMS OTP</span>
-                    </>
-                  )}
-                </button>
+                {phoneChannels.sms && <button type="submit" disabled={sendingPhoneOtp || mobileNumber.replace(/\D/g, "").length !== 10} className={styles.primary}>
+                  {sendingPhoneOtp && selectedChannel === "sms" ? <Loader2 size={15} className="motion-safe:animate-spin" /> : <Phone size={15} />}
+                  <span>{sendingPhoneOtp && selectedChannel === "sms" ? "Sending…" : "SMS OTP"}</span>
+                </button>}
+                {phoneChannels.whatsapp && <button type="button" onClick={(e) => handleSendPhoneOtp(e, "whatsapp")} disabled={sendingPhoneOtp || mobileNumber.replace(/\D/g, "").length !== 10} className={phoneChannels.sms ? styles.secondary : styles.primary}>
+                  {sendingPhoneOtp && selectedChannel === "whatsapp" ? <Loader2 size={15} className="motion-safe:animate-spin" /> : <WhatsAppIcon className="w-4 h-4" />}
+                  <span>{sendingPhoneOtp && selectedChannel === "whatsapp" ? "Sending…" : "WhatsApp"}</span>
+                </button>}
               </div>
             </form>
 
@@ -544,33 +524,17 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                 <ArrowLeft size={14} /> Change Number
               </button>
               <span className={styles.muted}>
-                {sentChannel === "whatsapp" ? "WhatsApp OTP Sent" : "SMS OTP Sent"}
+                {sentChannel === "whatsapp" ? "WhatsApp code requested" : "SMS code requested"}
               </span>
             </div>
 
             <div>
               <h2 className="text-lg font-bold text-[var(--text-primary)]">{t("auth.enterOtp", "Verify your Number")}</h2>
               <p className="text-xs text-[var(--text-secondary)] font-medium mt-0.5">
-                Enter the 6-digit code sent via {sentChannel === "whatsapp" ? "WhatsApp" : "SMS"} to{" "}
+                Enter the 6-digit code requested for{" "}
                 <strong className="text-[var(--text-primary)]">+91 {mobileNumber}</strong>
               </p>
             </div>
-
-            {/* Dev OTP Helper */}
-            {devOtpHint && (
-              <div className="p-2.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-[8px] text-xs text-amber-800 dark:text-amber-300 font-bold flex items-center justify-between">
-                <span>Dev OTP: <span className="font-mono text-sm underline">{devOtpHint}</span></span>
-                <button
-                  onClick={() => {
-                    const digits = devOtpHint.split("");
-                    setPhoneOtp(digits);
-                  }}
-                  className="min-h-9 px-2 bg-amber-200 dark:bg-amber-900 text-amber-900 dark:text-amber-100 rounded-md text-xs font-bold"
-                >
-                  Auto-Fill
-                </button>
-              </div>
-            )}
 
             {/* 6 OTP Boxes */}
             <div className={styles.otpGrid}>
@@ -620,23 +584,25 @@ export default function AuthScreen({ returnTo, authError }: Props) {
                 </p>
               ) : (
                 <div className="flex flex-wrap items-center justify-center gap-x-3 text-xs font-bold">
-                  <button
+                  {phoneChannels.whatsapp && <button
                     type="button"
+                    disabled={sendingPhoneOtp}
                     onClick={() => handleSendPhoneOtp(undefined, "whatsapp")}
                     className={styles.linkAction}
                   >
                     <WhatsAppIcon className="w-3.5 h-3.5" />
                     <span>Resend on WhatsApp</span>
-                  </button>
-                  <span className="text-zinc-300 dark:text-zinc-600">•</span>
-                  <button
+                  </button>}
+                  {phoneChannels.whatsapp && phoneChannels.sms && <span className="text-zinc-300 dark:text-zinc-600">•</span>}
+                  {phoneChannels.sms && <button
                     type="button"
+                    disabled={sendingPhoneOtp}
                     onClick={() => handleSendPhoneOtp(undefined, "sms")}
                     className={styles.linkAction}
                   >
                     <Phone size={13} />
                     <span>Resend via SMS</span>
-                  </button>
+                  </button>}
                 </div>
               )}
             </div>

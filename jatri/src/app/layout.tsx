@@ -7,6 +7,7 @@ import StoreProvider from "@/redux/StoreProvider";
 import InitUser from "@/initUser";
 import Provider from "@/Provider";
 import PhoneLinkModal from "@/features/auth/components/PhoneLinkModal";
+import { phoneOtpCapabilities } from "@/lib/fast2smsSmartOtp";
 import CookieConsent from "@/shared/components/CookieConsent";
 import MobileBottomNav from "@/shared/components/MobileBottomNav";
 import { LanguageProvider } from "@/context/LanguageContext";
@@ -147,7 +148,7 @@ export default async function RootLayout({
             <LanguageProvider>
               <StoreProvider>
                 <InitUser />
-                <PhoneLinkModal />
+                <PhoneLinkModal phoneChannels={phoneOtpCapabilities()} />
                 <CookieConsent />
                 <div id="main-content" tabIndex={-1} className="flex-1 w-full flex flex-col">
                   {children}

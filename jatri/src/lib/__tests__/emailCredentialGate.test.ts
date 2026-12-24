@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "@/auth";
 
-const { captured, findOne, updateOne, findById, compare } = vi.hoisted(() => ({
+const { captured, findOne, updateOne, findById, compare, completePhoneOtp } = vi.hoisted(() => ({
   captured: { config: null as any },
-  findOne: vi.fn(), updateOne: vi.fn(), findById: vi.fn(), compare: vi.fn(),
+  findOne: vi.fn(), updateOne: vi.fn(), findById: vi.fn(), compare: vi.fn(), completePhoneOtp: vi.fn(),
 }));
 vi.mock("next-auth", () => ({ default: (config: unknown) => { captured.config = config; return {}; } }));
 vi.mock("next-auth/providers/credentials", () => ({ default: (options: unknown) => options }));
@@ -11,6 +11,7 @@ vi.mock("next-auth/providers/google", () => ({ default: (options: unknown) => op
 vi.mock("@/lib/db", () => ({ default: async () => ({}) }));
 vi.mock("@/models/user.model", () => ({ default: { findOne, updateOne, findById } }));
 vi.mock("bcryptjs", () => ({ default: { compare } }));
+vi.mock("@/lib/phoneOtpChallenge", () => ({ completePhoneOtp }));
 vi.mock("@/lib/rateLimit", () => ({ rateLimiter: { check: () => ({ allowed: true }), reset: vi.fn() } }));
 
 describe("credential and Google verification gate", () => {
@@ -93,8 +94,9 @@ describe("credential and Google verification gate", () => {
     expect(await jwt({ token: {}, user: { ...token, sessionVersion: 1 } })).toMatchObject({ sessionVersion: 1 });
   });
   it("requires a dedicated email sign-in for support, not a phone OTP", async () => {
-    findOne.mockResolvedValue({ _id: "fixture", role: "support", isEmailVerified: true });
-    await expect(captured.config.providers[0].authorize({ isPhoneLogin: "true", phone: "9999900001", otp: "123456" })).rejects.toThrow("dedicated verified email");
+    completePhoneOtp.mockRejectedValueOnce(new Error("Staff must use their dedicated verified email."));
+    await expect(captured.config.providers[0].authorize({ isPhoneLogin: "true", phone: "9999900001", otp: "123456", phoneChallengeId: "fixture-challenge" })).rejects.toThrow("dedicated verified email");
+    expect(completePhoneOtp).toHaveBeenCalledWith(expect.objectContaining({ purpose: "login", challengeId: "fixture-challenge" }));
     expect(compare).not.toHaveBeenCalled();
   });
 

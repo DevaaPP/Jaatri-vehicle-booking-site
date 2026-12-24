@@ -1,92 +1,43 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "./route";
+import { PhoneOtpError } from "@/lib/fast2smsSmartOtp";
 
-const { sendWhatsAppOtp, smsFetch } = vi.hoisted(() => ({
-  sendWhatsAppOtp: vi.fn(),
-  smsFetch: vi.fn(),
+const { auth, requestPhoneOtp } = vi.hoisted(() => ({ auth: vi.fn(), requestPhoneOtp: vi.fn() }));
+vi.mock("@/auth", () => ({ auth }));
+vi.mock("@/lib/phoneOtpChallenge", () => ({ requestPhoneOtp }));
+vi.mock("@/lib/rateLimit", () => ({ getClientIp: () => "127.0.0.1" }));
+const send = (body: object) => POST(new NextRequest("http://localhost/api/auth/phone/send-otp", {
+  method: "POST", body: JSON.stringify(body),
 }));
-vi.mock("@/lib/whatsapp", () => ({ sendWhatsAppOtp }));
-vi.mock("@/lib/db", () => ({ default: async () => ({}) }));
-vi.mock("@/models/user.model", () => ({
-  default: { findOne: async () => ({ _id: "test-user" }), findByIdAndUpdate: async () => ({}) },
-}));
-vi.mock("@/lib/cryptoOtp", () => ({
-  generateSecureOtp: () => "123456",
-  hashOtpCode: async () => "mock-hash",
-}));
-vi.mock("@/lib/rateLimit", () => ({
-  getClientIp: () => "127.0.0.1",
-  rateLimiter: { check: () => ({ allowed: true }) },
-}));
-
-const send = (channel: "whatsapp" | "sms" = "whatsapp") =>
-  POST(new NextRequest("http://localhost/api/auth/phone/send-otp", {
-    method: "POST",
-    body: JSON.stringify({ mobileNumber: "9999911111", channel }),
-  }));
-
-describe("verification code transport", () => {
+describe("phone send gateway", () => {
   beforeEach(() => {
-    sendWhatsAppOtp.mockReset();
-    smsFetch.mockReset();
-    vi.stubEnv("NODE_ENV", "production");
-    vi.stubEnv("TWILIO_ACCOUNT_SID", "");
-    vi.stubEnv("FAST2SMS_API_KEY", "mock-api-key");
-    vi.stubGlobal("fetch", smsFetch);
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    auth.mockReset().mockResolvedValue(null);
+    requestPhoneOtp.mockReset().mockResolvedValue({ challengeId: "fixture", channel: "sms", resendAfter: 60, expiresIn: 300 });
   });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
-  it("identifies WhatsApp when WhatsApp succeeds", async () => {
-    sendWhatsAppOtp.mockResolvedValue({ success: true, messageId: "whatsapp-fixture" });
-    const result = await send();
+  afterEach(() => vi.restoreAllMocks());
+  it("defaults to SMS and binds the login purpose without user-supplied owner", async () => {
+    const result = await send({ mobileNumber: "9999911111", actorId: "attacker" });
     expect(result.status).toBe(200);
-    expect(await result.json()).toMatchObject({
-      success: true,
-      channel: "whatsapp",
-      message: expect.stringContaining("via WhatsApp"),
-    });
-    expect(smsFetch).not.toHaveBeenCalled();
+    expect(await result.json()).toEqual({ success: true, challengeId: "fixture", channel: "sms", resendAfter: 60, expiresIn: 300, message: "Verification code requested." });
+    expect(requestPhoneOtp).toHaveBeenCalledWith(expect.objectContaining({ purpose: "login", actorId: undefined, channel: "sms" }));
   });
-
-  it("identifies SMS when WhatsApp fails and SMS succeeds", async () => {
-    sendWhatsAppOtp.mockResolvedValue({ success: false, error: "provider note" });
-    smsFetch.mockResolvedValue(Response.json({ return: true, request_id: "sms-fixture" }));
-    const result = await send();
-    expect(result.status).toBe(200);
-    const body = await result.json();
-    expect(body).toMatchObject({
-      success: true,
-      channel: "sms",
-      message: expect.stringContaining("via SMS"),
-    });
-    expect(body).not.toHaveProperty("devOtp");
-    expect(smsFetch).toHaveBeenCalledTimes(1);
+  it("uses authenticated owner for linking, not client actor ID", async () => {
+    auth.mockResolvedValue({ user: { id: "fixture-owner" } });
+    await send({ mobileNumber: "9999911111", purpose: "link", actorId: "attacker" });
+    expect(requestPhoneOtp).toHaveBeenCalledWith(expect.objectContaining({ purpose: "link", actorId: "fixture-owner" }));
   });
-
-  it("still supports explicitly requested SMS without trying WhatsApp", async () => {
-    smsFetch.mockResolvedValue(Response.json({ return: true, request_id: "sms-fixture" }));
-    const result = await send("sms");
-    expect(result.status).toBe(200);
-    expect(await result.json()).toMatchObject({ success: true, channel: "sms" });
-    expect(sendWhatsAppOtp).not.toHaveBeenCalled();
+  it("rejects invalid channel/purpose before dispatch", async () => {
+    expect((await send({ mobileNumber: "9999911111", channel: "email" })).status).toBe(400);
+    expect((await send({ mobileNumber: "9999911111", purpose: "reset" })).status).toBe(400);
+    expect(requestPhoneOtp).not.toHaveBeenCalled();
   });
-
-  it("offers a retry without claiming either channel sent a code", async () => {
-    sendWhatsAppOtp.mockResolvedValue({ success: false, error: "private provider note" });
-    smsFetch.mockResolvedValue(Response.json({ return: false }, { status: 503 }));
-    const result = await send();
-    expect(result.status).toBe(503);
-    expect(await result.json()).toEqual({
-      error: "We couldn’t send a verification code. Check your number and try again.",
-    });
-    expect(smsFetch).toHaveBeenCalledTimes(1);
+  it("returns safe service failures without raw provider messages or codes", async () => {
+    requestPhoneOtp.mockRejectedValue(new PhoneOtpError(503, "Verification service is temporarily unavailable."));
+    expect((await send({ mobileNumber: "9999911111" })).status).toBe(503);
+    requestPhoneOtp.mockRejectedValue(new Error("private provider note"));
+    const response = await send({ mobileNumber: "9999911111" });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "Verification is temporarily unavailable." });
   });
 });
