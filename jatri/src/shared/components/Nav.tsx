@@ -35,7 +35,7 @@ const NAV_KEYS: Record<string, string> = {
   Contact: "nav.contact",
 };
 
-export default function Nav({ user: propUser }: { user?: any } = {}) {
+export default function Nav({ user: propUser, mobileTitle }: { user?: any; mobileTitle?: string } = {}) {
   const [menuOpen, setMenuOpen] = useState(false);
   const openSignIn = useSignInNavigation();
   useEffect(() => {
@@ -252,14 +252,15 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
     <>
       {/* ================= SEAMLESS HEADER / NAVBAR ================= */}
       <header
-        className="jaatri-shell-header fixed top-0 left-0 w-full z-50 px-4 sm:px-6 lg:px-8"
+        className={`jaatri-shell-header fixed top-0 left-0 w-full z-50 px-4 sm:px-6 lg:px-8 ${mobileTitle ? "jaatri-app-header" : ""}`}
       >
-        <div className="max-w-7xl mx-auto h-[68px] sm:h-20 md:h-24 pt-1 sm:pt-0 flex items-center justify-between transition-all duration-300">
+        <div className={`max-w-7xl mx-auto ${mobileTitle ? "h-14 md:h-24" : "h-[68px] sm:h-20 md:h-24"} pt-1 sm:pt-0 flex items-center justify-between transition-all duration-300`}>
           {/* LEFT: BRAND LOGO */}
-          <div className="flex items-center gap-4 sm:gap-6 lg:gap-8">
+          <div className="flex min-w-0 items-center gap-4 sm:gap-6 lg:gap-8">
+            {mobileTitle && <span aria-hidden="true" className="text-xl font-bold tracking-tight md:hidden">{mobileTitle}</span>}
             <Link
               href={currentUser?.role === "vendor" || isVendorRoute ? "/partners/dashboard" : "/"}
-              className="flex items-center flex-shrink-0 active:scale-98 transition group py-1"
+              className={`items-center flex-shrink-0 active:scale-98 transition group py-1 ${mobileTitle ? "hidden md:flex" : "flex"}`}
               aria-label="Jaatri Home"
             >
               <Image
@@ -313,10 +314,10 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
             <div className="lg:hidden flex items-center gap-1.5">
               {/* MOBILE QUICK SIGN IN / PROFILE BUTTON */}
               {currentUser ? (
-                <Link href="/account" aria-label="Account" className={`${!partner && bottomNavigationVisible ? "hidden md:grid" : "grid"} min-h-11 min-w-11 place-items-center rounded-full text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]`}>
+                <Link href="/account" aria-label="Account" className={`${mobileTitle || (!partner && bottomNavigationVisible) ? "hidden md:grid" : "grid"} min-h-11 min-w-11 place-items-center rounded-full text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]`}>
                   <UserRound size={22} aria-hidden="true" />
                 </Link>
-              ) : status === "loading" || isVendorRoute ? null : (
+              ) : status === "loading" || isVendorRoute || mobileTitle ? null : (
                 <button type="button" onClick={() => openSignIn()} data-shell-primary className="min-h-11 rounded-lg bg-[var(--action-bg)] px-3 text-xs font-semibold text-[var(--action-fg)]">
                   <LocalizedText id="nav.signIn" fallback="Sign in" />
                 </button>

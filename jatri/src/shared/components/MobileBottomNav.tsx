@@ -41,12 +41,12 @@ export default function MobileBottomNav() {
       <div className="mx-auto grid min-h-15 max-w-lg grid-cols-5 items-stretch gap-1">
         {(partner ? partnerTabs : riderTabs).map(({ href, label, key, Icon, active }) => {
           const current = key === "account" ? isAccountDestination(pathname) : (active || [href]).includes(pathname);
-          const mainAction = key === "book" || key === "activeRide";
+          const mainAction = key === "activeRide";
           const homeBook = key === "book" && pathname === "/";
           return <Link href={href} key={href} aria-current={current ? pathname === href ? "page" : "location" : undefined}
-            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-md px-0.5 text-center text-[10px] leading-tight ${current ? "font-bold text-[var(--text-primary)]" : "font-semibold text-[var(--text-muted)]"}`}
+            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-md px-0.5 text-center text-[11px] leading-tight ${current ? "font-bold text-[var(--text-primary)]" : "font-semibold text-[var(--text-muted)]"}`}
           >
-            <span className={`flex items-center justify-center ${homeBook ? "h-9 w-9 rounded-full bg-[var(--action-bg)] text-[var(--action-fg)]" : "h-7 w-10 rounded-md"} ${!homeBook && mainAction ? "bg-[var(--action-bg)] text-[var(--action-fg)]" : current ? "bg-[var(--surface-subtle)]" : ""}`}>
+            <span className={`flex items-center justify-center ${homeBook ? "h-9 w-9 rounded-full bg-[var(--action-bg)] text-[var(--action-fg)]" : "h-7 w-10 rounded-md"} ${!homeBook && mainAction ? "bg-[var(--action-bg)] text-[var(--action-fg)]" : current ? "bg-[var(--surface-subtle)] text-[var(--text-primary)]" : ""}`}>
               <Icon size={19} strokeWidth={current ? 2.35 : 1.8} aria-hidden />
             </span>
             <LocalizedText id={`nav.${key}`} fallback={label} />

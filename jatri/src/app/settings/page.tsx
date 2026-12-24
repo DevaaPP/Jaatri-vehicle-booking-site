@@ -427,7 +427,7 @@ export default function SettingsPage() {
         )}
       </main>
 
-      <Footer />
+      <Footer appSurface />
 
       {/* ── MODALS & BOTTOM SHEETS ── */}
       {activeModal && (

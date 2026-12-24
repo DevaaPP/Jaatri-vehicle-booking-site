@@ -592,7 +592,7 @@ export default function ProfilePage() {
 
       </main>
 
-      <Footer />
+      <Footer appSurface />
     </div>
     </MotionConfig>
   );

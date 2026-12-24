@@ -506,7 +506,7 @@ export default function StudentVerificationScreen() {
         </section>}
         <Link href="/profile" className="mt-5 inline-flex min-h-11 items-center text-sm underline underline-offset-4 font-semibold">Your profile</Link>
       </main>
-      <Footer />
+      <Footer appSurface />
     </div>
   );
 }
